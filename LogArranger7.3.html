@@ -1,0 +1,3211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Log-Arranger</title>
+  <style>
+    :root{
+      --glass-bg: rgba(255, 255, 255, 0.08);
+      --glass-border: rgba(255, 255, 255, 0.22);
+      --panel-bg: rgba(18, 21, 27, 0.72);
+      --card-bg: rgba(255, 255, 255, 0.04);
+      --text: #EAEAF2;
+      --muted: #B8C0CF;
+      --accent: #5EA0FF;
+      --success: #47d764;
+      --danger: #ff3b30;
+      --duplicate: #b26bff;
+      --panel-border-soft: rgba(255,255,255,0.10);
+      --header-border: rgba(255,255,255,0.06);
+      --editor-shell-bg: rgba(9, 12, 16, 0.55);
+      --editor-focus-bg: rgba(11, 15, 20, 0.78);
+      --gutter-bg: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      --placeholder: rgba(200,210,225,0.6);
+      --editor-line-height: 1.5;
+      --editor-font-size: 14px;
+      --ioc-panel-width: 400px;
+      --side-panel-bg: rgba(18, 21, 27, 0.92);
+    }
+
+    *{ box-sizing: border-box; }
+    html, body{ height:100%; }
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Poppins, Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(1200px 700px at 20% -10%, #2A2F3A 0%, #0F1217 60%),
+        radial-gradient(1000px 600px at 120% 20%, #1B2130 0%, #0A0C10 60%),
+        #0C0F14;
+      background-attachment: fixed;
+      position: relative;
+      overflow-x: hidden;
+    }
+    body[data-theme="levelblue"]{
+      --glass-bg: rgba(18, 40, 110, 0.34);
+      --glass-border: rgba(146, 181, 255, 0.20);
+      --panel-bg: rgba(6, 20, 63, 0.84);
+      --card-bg: rgba(10, 29, 92, 0.44);
+      --text: #F1F6FF;
+      --muted: #B6C8F4;
+      --accent: #4D8FFF;
+      --success: #D6FF16;
+      --danger: #5EA0FF;
+      --duplicate: #8DB1FF;
+      --panel-border-soft: rgba(146,181,255,0.14);
+      --header-border: rgba(146,181,255,0.10);
+      --editor-shell-bg: rgba(7, 23, 74, 0.72);
+      --editor-focus-bg: rgba(8, 28, 92, 0.86);
+      --gutter-bg: linear-gradient(180deg, rgba(108,145,255,.12), rgba(7,23,74,.22));
+      --placeholder: rgba(188,205,245,0.68);
+      --side-panel-bg: rgba(6, 20, 63, 0.92);
+      background:
+        radial-gradient(1200px 700px at 18% -6%, rgba(18,63,255,.32) 0%, rgba(18,63,255,0) 58%),
+        radial-gradient(900px 560px at 96% 22%, rgba(45,106,255,.26) 0%, rgba(45,106,255,0) 56%),
+        linear-gradient(135deg, #03133E 0%, #051D67 58%, #0B2FFF 100%);
+    }
+    body::before,
+    body::after{
+      content:"";
+      position: fixed;
+      inset: auto;
+      pointer-events: none;
+      z-index: 0;
+      filter: blur(10px);
+      opacity: .55;
+    }
+    body::before{
+      top: 88px;
+      left: -100px;
+      width: 260px;
+      height: 260px;
+      background: radial-gradient(circle, rgba(94,160,255,.18) 0%, rgba(94,160,255,0) 70%);
+    }
+    body::after{
+      right: -120px;
+      bottom: 40px;
+      width: 320px;
+      height: 320px;
+      background: radial-gradient(circle, rgba(255,59,48,.12) 0%, rgba(255,59,48,0) 72%);
+    }
+
+    .top-header{
+      position: sticky; top: 0; z-index: 1000;
+      display: flex; align-items: center; justify-content: flex-end; gap: 12px;
+      padding: 14px 18px;
+      -webkit-backdrop-filter: saturate(150%) blur(14px);
+      backdrop-filter: saturate(150%) blur(14px);
+      background: var(--panel-bg);
+      border-bottom: 1px solid var(--header-border);
+    }
+    .brand{ display:flex; align-items:center; gap:10px; }
+    .brand-centered{ position:absolute; left:50%; transform: translateX(-50%); }
+    .top-header h1{ margin:0; font-weight:700; letter-spacing:.3px; font-size:24px; }
+    .status-bar{
+      position: fixed;
+      top: 74px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1400;
+      width: max-content;
+      max-width: calc(100vw - 36px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .status-message,
+    .duplicate-banner{
+      width: fit-content;
+      max-width: min(760px, calc(100vw - 36px));
+      padding: 7px 28px 7px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      letter-spacing: .35px;
+      border: 1px solid rgba(255,255,255,.12);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 20px rgba(0,0,0,.22);
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity .2s ease, transform .2s ease;
+      pointer-events: none;
+    }
+    .status-message.show,
+    .duplicate-banner.show{
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .status-message{
+      background: rgba(94,160,255,.16);
+      color: rgba(234,244,255,.98);
+      border-color: rgba(94,160,255,.28);
+    }
+    .status-message.status-red{
+      background: rgba(255,59,48,.14);
+      color: rgba(255,232,231,.98);
+      border-color: rgba(255,59,48,.28);
+    }
+    .duplicate-banner{
+      background: rgba(178,107,255,.16);
+      color: rgba(244,232,255,.98);
+      border-color: rgba(178,107,255,.34);
+    }
+    .notice-close{
+      position: absolute;
+      top: 50%;
+      right: 9px;
+      transform: translateY(-50%);
+      width: 14px;
+      height: 14px;
+      border: 0;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: transparent;
+      color: rgba(255,255,255,.82);
+      font-size: 11px;
+      line-height: 1;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    .notice-close:hover{
+      background: rgba(255,255,255,.1);
+      color: #fff;
+    }
+    .left-controls{
+      position:absolute; left:18px; top:10px; display:flex; align-items:center; gap:8px;
+    }
+    .theme-toggle{
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      position: relative;
+      overflow: hidden;
+      transition: transform .18s ease, box-shadow .25s ease, background .25s ease;
+    }
+    .theme-toggle .theme-icon{
+      position: absolute;
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%);
+      display: block;
+      width: 28px;
+      height: 28px;
+      transition: opacity .24s ease, transform .36s cubic-bezier(.2,.8,.2,1), filter .24s ease;
+    }
+    .theme-toggle .moon{
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f3f5fb;
+      box-shadow: 0 0 10px rgba(243,245,251,.28);
+    }
+    .theme-toggle .moon::after{
+      content:"";
+      position:absolute;
+      top: -1px;
+      left: 7px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: rgba(18, 21, 27, 0.96);
+    }
+    .theme-toggle .stars{
+      width: 28px;
+      height: 28px;
+    }
+    .theme-toggle .stars::before,
+    .theme-toggle .stars::after{
+      content:"";
+      position: absolute;
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: #f3f5fb;
+      box-shadow: 0 0 6px rgba(243,245,251,.32);
+    }
+    .theme-toggle .stars::before{
+      top: 4px;
+      right: 2px;
+    }
+    .theme-toggle .stars::after{
+      top: 12px;
+      right: 9px;
+      width: 2px;
+      height: 2px;
+    }
+    .theme-toggle .levelblue-mark{
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      border-radius: 999px;
+      background:
+        radial-gradient(circle at 88% 84%, rgba(12,47,255,.9) 0%, rgba(12,47,255,0) 26%),
+        linear-gradient(135deg, #041742 0%, #08296f 64%, #0a2fbf 100%);
+      box-shadow: inset 0 0 0 1px rgba(146,181,255,.12);
+    }
+    .theme-toggle .levelblue-mark::before,
+    .theme-toggle .levelblue-mark::after,
+    .theme-toggle .levelblue-mark span{
+      content:"";
+      position: absolute;
+      top: 13px;
+      width: 5px;
+      height: 18px;
+      border-radius: 2px;
+      transform: skewX(-18deg);
+      box-shadow: 0 0 10px rgba(77,143,255,.18);
+    }
+    .theme-toggle .levelblue-mark::before{
+      left: 10px;
+      background: linear-gradient(180deg, #2536ff 0%, #1b6fff 100%);
+    }
+    .theme-toggle .levelblue-mark span{
+      left: 17px;
+      background: linear-gradient(180deg, #4d8fff 0%, #8db9ff 100%);
+    }
+    .theme-toggle .levelblue-mark::after{
+      left: 24px;
+      background: linear-gradient(180deg, #efff00 0%, #c9ff00 100%);
+      box-shadow: 0 0 10px rgba(214,255,22,.18);
+    }
+    .theme-toggle.theme-animating{
+      animation: themePulse .5s cubic-bezier(.2,.8,.2,1);
+    }
+    .theme-toggle.theme-animating .moon,
+    .theme-toggle.theme-animating .stars,
+    .theme-toggle.theme-animating .levelblue-mark{
+      animation-duration: .5s;
+      animation-timing-function: cubic-bezier(.22,.84,.24,1);
+      animation-fill-mode: both;
+    }
+    .theme-toggle.theme-animating[data-theme-direction="up"] .moon,
+    .theme-toggle.theme-animating[data-theme-direction="up"] .stars{
+      animation-name: themeExitUp;
+    }
+    .theme-toggle.theme-animating[data-theme-direction="up"] .levelblue-mark{
+      animation-name: themeEnterFromBelow;
+    }
+    .theme-toggle.theme-animating[data-theme-direction="down"] .levelblue-mark{
+      animation-name: themeExitDown;
+    }
+    .theme-toggle.theme-animating[data-theme-direction="down"] .moon,
+    .theme-toggle.theme-animating[data-theme-direction="down"] .stars{
+      animation-name: themeEnterFromAbove;
+    }
+    .theme-toggle.levelblue-active .moon,
+    .theme-toggle.levelblue-active .stars{
+      opacity: 0;
+      transform: translate(-50%, calc(-50% - 16px)) scale(.9);
+      filter: blur(.35px);
+    }
+    .theme-toggle.levelblue-active .levelblue-mark{
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+      filter: none;
+    }
+    .theme-toggle:not(.levelblue-active) .moon,
+    .theme-toggle:not(.levelblue-active) .stars{
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+      filter: none;
+    }
+    .theme-toggle:not(.levelblue-active) .levelblue-mark{
+      opacity: 0;
+      transform: translate(-50%, calc(-50% + 16px)) scale(.9);
+      filter: blur(.35px);
+    }
+
+    .la-badge{ position:relative; width:26px; height:26px; display:inline-block; }
+    .la-badge .la-l, .la-badge .la-a{
+      position:absolute; color:#fff; font-weight:900; line-height:1;
+      font-size:20px; letter-spacing:1px; text-shadow:0 1px 2px rgba(0,0,0,.5);
+    }
+    .la-badge .la-l{ left:0; top:2px; }
+    .la-badge .la-a{ left:8px; top:8px; transform:skewX(-8deg); }
+
+    .top-controls{ display:flex; align-items:center; gap:12px; }
+    .import-input{ display:none; }
+
+    .font-slider{
+      display:flex; align-items:center; gap:8px;
+      padding:6px 10px; border-radius:999px;
+      background: var(--glass-bg); border:1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+    }
+    .font-label{ font-size:12px; text-transform:lowercase; letter-spacing:.6px; opacity:.85; user-select:none; }
+
+    .triangle-slider{ position:relative; width:150px; height:18px; }
+
+    .triangle-track{
+      position:absolute; inset:0; pointer-events:none; border-radius:10px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.12), rgba(255,255,255,0) 48%),
+        linear-gradient(135deg, rgba(94,160,255,.72), rgba(94,160,255,.22));
+      clip-path: polygon(0% 100%, 12% 78%, 22% 86%, 33% 44%, 45% 68%, 57% 26%, 68% 58%, 79% 18%, 90% 46%, 100% 10%, 100% 100%);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+    }
+    .triangle-track::before,
+    .triangle-track::after{
+      content:""; position:absolute; inset:0; pointer-events:none;
+    }
+    .triangle-track::before{
+      clip-path: polygon(0% 100%, 10% 82%, 20% 88%, 31% 52%, 42% 72%, 54% 35%, 66% 62%, 78% 24%, 90% 49%, 100% 16%, 100% 100%);
+      background: linear-gradient(135deg, rgba(94,160,255,.88), rgba(94,160,255,.3));
+      opacity:.94;
+    }
+    .triangle-track::after{
+      clip-path: polygon(0% 100%, 14% 84%, 26% 64%, 36% 72%, 48% 40%, 60% 56%, 72% 30%, 84% 38%, 100% 22%, 100% 100%);
+      background: linear-gradient(135deg, rgba(196,223,255,.78), rgba(94,160,255,.22));
+      filter: blur(.35px);
+      opacity:.88;
+    }
+
+    .triangle-slider input[type="range"]{
+      -webkit-appearance:none; position:absolute; inset:0;
+      width:100%; height:18px; background:transparent;
+    }
+    .triangle-slider input[type="range"]::-webkit-slider-runnable-track{ height:18px; background:transparent; }
+    .triangle-slider input[type="range"]::-moz-range-track{ height:18px; background:transparent; }
+    .triangle-slider input[type="range"]::-webkit-slider-thumb{
+      -webkit-appearance:none; width:24px; height:24px; border-radius:50%;
+      background:transparent; border:none; margin-top:-3px;
+    }
+    .triangle-slider input[type="range"]::-moz-range-thumb{
+      width:24px; height:24px; border-radius:50%; background:transparent; border:none;
+    }
+
+    .slider-thumb-ghost{
+      position:absolute; top:50%;
+      transform: translate(-50%, -50%);
+      width:24px; height:24px; border-radius:50%;
+      background:#fff; color:#000; font-size:10px; font-weight:700;
+      display:grid; place-items:center;
+      border:1px solid rgba(0,0,0,.18);
+      box-shadow: 0 2px 10px rgba(0,0,0,.35);
+      pointer-events:none;
+    }
+
+    button{ cursor:pointer; color:var(--text); font-weight:600; letter-spacing:.2px; user-select:none; -webkit-user-select:none; }
+    .pill{ border-radius:999px; padding:10px 18px; }
+    .glass{
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+      transition: transform .08s ease, background .2s ease, border .2s ease, box-shadow .2s ease;
+      box-shadow: 0 6px 18px rgba(0,0,0,.18) inset, 0 2px 10px rgba(0,0,0,.25);
+    }
+    .glass:hover{
+      transform: translateY(-1px);
+      background: rgba(255,255,255,0.12);
+      border-color: rgba(255,59,48,0.65);
+      box-shadow: 0 0 0 1px rgba(255,59,48,0.5) inset, 0 0 18px 4px rgba(255,59,48,0.45);
+    }
+    .glass.copy:hover{
+      border-color: rgba(94,160,255,.9);
+      box-shadow: 0 0 0 1px rgba(94,160,255,.6) inset, 0 0 18px 4px rgba(94,160,255,.55);
+    }
+    .glass.action-green:hover{
+      border-color: color-mix(in srgb, var(--success) 88%, white 12%);
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--success) 55%, transparent) inset, 0 0 18px 4px color-mix(in srgb, var(--success) 42%, transparent);
+    }
+    .glass.action-yellow:hover{
+      border-color: rgba(255,206,92,.92);
+      box-shadow: 0 0 0 1px rgba(255,206,92,.52) inset, 0 0 18px 4px rgba(255,206,92,.38);
+    }
+    .glass:active{ transform: scale(.98); }
+
+    .tool-row{
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .search-shell{
+      flex: 0 1 360px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 14px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(12px);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+    }
+    .search-shell input{
+      width: 100%;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 13px;
+    }
+    .search-shell input::placeholder{
+      color: var(--placeholder);
+    }
+    .search-shell.compact{
+      flex: 0 1 240px;
+      padding: 5px 9px;
+      gap: 6px;
+    }
+    .search-shell.compact input{
+      font-size: 12px;
+    }
+    .search-count{
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .search-nav{
+      display: none;
+      align-items: center;
+      gap: 4px;
+    }
+    .search-nav.show{
+      display: flex;
+    }
+    .search-nav-btn{
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .sub-toolbar{
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sub-toolbar .pill{
+      padding: 7px 12px;
+      font-size: 12px;
+    }
+    .inline-actions{
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .inline-actions .pill{
+      padding: 6px 11px;
+      font-size: 11px;
+    }
+    .editor-stage{
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+    }
+    .highlight-layer{
+      position: absolute;
+      top: 0;
+      left: 23px;
+      right: 0;
+      bottom: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+      border-radius: 0 16px 16px 0;
+    }
+    .highlight-content{
+      min-height: 100%;
+      padding: 16px;
+      white-space: pre;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: var(--editor-font-size);
+      line-height: var(--editor-line-height);
+      color: transparent;
+    }
+    .highlight-content mark,
+    .ioc-item mark,
+    .ioc-title-text mark{
+      background: color-mix(in srgb, var(--success) 42%, transparent);
+      color: #efffe0;
+      border-radius: 4px;
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--success) 45%, transparent);
+    }
+    .highlight-content mark.active-match,
+    .ioc-item mark.active-match,
+    .ioc-title-text mark.active-match{
+      background: color-mix(in srgb, #ff6b6b 72%, transparent);
+      color: #2a0505;
+      box-shadow: 0 0 0 1px color-mix(in srgb, #ff9a9a 80%, transparent), 0 0 12px rgba(255,107,107,.28);
+    }
+
+    .main-wrapper{ display:flex; gap:18px; padding:18px; min-height: calc(100vh - 66px); position: relative; z-index: 1; }
+    #mainSection, #mergeSection{ flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:8px; }
+
+    .container{
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.015)),
+        var(--card-bg);
+      border: 1px solid var(--panel-border-soft);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
+      transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+    }
+    .container::before{
+      content:"";
+      position:absolute;
+      inset:0;
+      background: linear-gradient(120deg, rgba(255,255,255,.08), rgba(255,255,255,0) 35%);
+      opacity:.45;
+      pointer-events:none;
+    }
+    .container:hover{
+      transform: translateY(-2px);
+      border-color: rgba(255,255,255,0.16);
+      box-shadow: 0 16px 40px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.08);
+    }
+    .container h2{
+      margin:4px 0 10px 0;
+      font-weight:700;
+      text-align:center;
+      letter-spacing: .5px;
+      text-transform: uppercase;
+      font-size: 15px;
+      color: rgba(234,234,242,.96);
+      text-shadow: 0 0 12px rgba(94,160,255,.12);
+      position: relative;
+      z-index: 1;
+    }
+
+    .textarea-container{ display:flex; flex-direction:column; align-items:center; gap:10px; position: relative; }
+    #mergeSection .textarea-container{
+      flex: 1;
+      width: 100%;
+    }
+    .input-editor{
+      width: 100%;
+      position: relative;
+      display: grid;
+      grid-template-columns: 23px minmax(0, 1fr);
+      border: 1px solid var(--panel-border-soft);
+      border-radius: 16px;
+      background: var(--editor-shell-bg);
+      overflow: hidden;
+      box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 8px 22px rgba(0,0,0,.35);
+      transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+    }
+    .input-editor:focus-within{
+      border-color: rgba(94,160,255,.45);
+      background: var(--editor-focus-bg);
+      box-shadow: 0 0 0 1px rgba(94,160,255,.22) inset, 0 0 0 4px rgba(94,160,255,.08), 0 8px 22px rgba(0,0,0,.35);
+    }
+    .line-gutter{
+      height: clamp(260px, 32vh, 46vh);
+      border-right: 1px solid var(--panel-border-soft);
+      background: var(--gutter-bg);
+      color: rgba(109,225,144,.92);
+      font: var(--editor-font-size)/var(--editor-line-height) ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      text-align: right;
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: auto;
+    }
+    .line-gutter-track{
+      position: absolute;
+      inset: 0;
+      padding: 16px 4px 16px 5px;
+      transform: translateY(0);
+      will-change: transform;
+    }
+    .line-gutter-row{
+      height: calc(var(--editor-font-size) * var(--editor-line-height));
+      line-height: calc(var(--editor-font-size) * var(--editor-line-height));
+      font-size: var(--editor-font-size);
+      text-align: right;
+      white-space: pre;
+    }
+    .line-gutter-row[data-highlightable="true"]{
+      cursor: pointer;
+    }
+    .line-gutter-row[data-highlightable="false"]{
+      pointer-events: none;
+    }
+    .line-gutter-row.dup-purple{ color: #c48cff; }
+    .line-gutter-row.dup-red{ color: #ff7b7b; }
+    .line-gutter-row.dup-yellow{ color: #ffd765; }
+    .line-gutter-row.dup-orange{ color: #ffb062; }
+    .line-gutter-row.dup-cyan{ color: #73d9ff; }
+    .line-gutter-row.dup-pink{ color: #ff90d7; }
+    .line-gutter.odd{
+      color: rgba(255,118,118,.92);
+    }
+    textarea.logbox{
+      width:100%;
+      height: clamp(260px, 32vh, 46vh);
+      background: var(--editor-shell-bg);
+      color: var(--text);
+      border: 1px solid var(--panel-border-soft);
+      border-radius: 16px;
+      padding: 16px;
+      resize: none; outline: none;
+      transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+      box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 8px 22px rgba(0,0,0,.35);
+    }
+    .input-editor textarea.logbox{
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: var(--editor-font-size);
+      line-height: var(--editor-line-height);
+      background: transparent;
+      position: relative;
+      z-index: 1;
+    }
+    .collector-editor{
+      width: 100%;
+      flex: 1;
+      position: relative;
+      display: grid;
+      grid-template-columns: 23px minmax(0, 1fr);
+      border: 1px solid var(--panel-border-soft);
+      border-radius: 16px;
+      background: var(--editor-shell-bg);
+      overflow: hidden;
+      box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 8px 22px rgba(0,0,0,.35);
+      transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+      min-height: clamp(520px, 68vh, 82vh);
+    }
+    .collector-editor:focus-within{
+      border-color: rgba(94,160,255,.45);
+      background: var(--editor-focus-bg);
+      box-shadow: 0 0 0 1px rgba(94,160,255,.22) inset, 0 0 0 4px rgba(94,160,255,.08), 0 8px 22px rgba(0,0,0,.35);
+    }
+    .collector-gutter{
+      color: rgba(109,225,144,.96);
+    }
+    .collector-editor textarea.logbox{
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: var(--editor-font-size);
+      line-height: var(--editor-line-height);
+      white-space: pre;
+      overflow-wrap: normal;
+      word-break: normal;
+      overflow-x: auto;
+      height: 100%;
+      min-height: clamp(520px, 68vh, 82vh);
+      background: transparent;
+      position: relative;
+      z-index: 1;
+    }
+    .collector-editor .line-gutter{
+      height: 100%;
+      min-height: clamp(520px, 68vh, 82vh);
+    }
+    .line-hover-overlay{
+      position: absolute;
+      top: 0;
+      left: 23px;
+      right: 0;
+      bottom: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .line-hover-highlight{
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: calc(var(--editor-font-size) * var(--editor-line-height));
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--success) 18%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 46%, transparent);
+      opacity: 0;
+      transform: translateY(0);
+      transition: opacity .14s ease;
+    }
+    .line-hover-highlight.show{
+      opacity: 1;
+    }
+    textarea.logbox::placeholder{ color: var(--placeholder); }
+    textarea.logbox:focus{
+      border-color: rgba(94,160,255,.45);
+      background: var(--editor-focus-bg);
+      box-shadow: 0 0 0 1px rgba(94,160,255,.22) inset, 0 0 0 4px rgba(94,160,255,.08), 0 8px 22px rgba(0,0,0,.35);
+    }
+    .input-editor textarea.logbox:focus{
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+    }
+    .collector-editor textarea.logbox:focus{
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .button-row{ display:flex; flex-wrap:wrap; gap:12px; justify-content:center; }
+    .merge-toolbar{ display:flex; gap:10px; justify-content:center; margin:2px 0 0 0; }
+    .merge-output-wrap{
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 5;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      padding: 16px;
+      border-radius: 18px;
+      background: rgba(11, 15, 20, 0.96);
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: 0 20px 45px rgba(0,0,0,.42);
+      backdrop-filter: blur(16px);
+    }
+    .merge-output-wrap.open{
+      display: flex;
+    }
+    .merge-output-header{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .merge-output-title{
+      font-size: 12px;
+      letter-spacing: .8px;
+      text-transform: uppercase;
+      color: rgba(234,234,242,.84);
+      font-weight: 700;
+    }
+    .merge-output-actions{
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .merge-close{
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      line-height: 1;
+    }
+    .merge-output-wrap textarea.logbox{
+      height: clamp(220px, 28vh, 36vh);
+    }
+    .collector-topline{
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 2px;
+    }
+    .log-count{
+      position: static;
+      display: inline-block;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.06);
+      border: 1px solid var(--panel-border-soft);
+      color: rgba(234,234,242,.86);
+      font-size: 11px;
+      letter-spacing: .45px;
+      text-transform: uppercase;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+      z-index: 2;
+      user-select: text;
+      cursor: text;
+      white-space: nowrap;
+    }
+    .log-count strong{
+      display:inline;
+      min-width: 0;
+      height: auto;
+      margin-left: 6px;
+      padding: 0;
+      border-radius: 0;
+      background: none;
+      color: rgba(255,255,255,.98);
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: none;
+      user-select: text;
+    }
+
+    @keyframes flashRed {
+      0%   { border-color: rgba(255,59,48,.9); box-shadow: 0 0 10px 2px rgba(255,59,48,.6); }
+      50%  { border-color: rgba(255,59,48,.4); box-shadow: 0 0 6px 1px rgba(255,59,48,.35); }
+      100% { border-color: rgba(255,255,255,.12); box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 8px 22px rgba(0,0,0,.35); }
+    }
+    @keyframes flashBlue {
+      0%   { border-color: rgba(94,160,255,.95); box-shadow: 0 0 10px 2px rgba(94,160,255,.65); }
+      50%  { border-color: rgba(94,160,255,.5);  box-shadow: 0 0 6px 1px rgba(94,160,255,.4); }
+      100% { border-color: rgba(255,255,255,.12); box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 8px 22px rgba(0,0,0,.35); }
+    }
+    @keyframes flashGreen {
+      0%   { border-color: color-mix(in srgb, var(--success) 95%, white 5%); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--success) 58%, transparent); }
+      50%  { border-color: color-mix(in srgb, var(--success) 50%, transparent);  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--success) 34%, transparent); }
+      100% { border-color: rgba(255,255,255,.12); box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 8px 22px rgba(0,0,0,.35); }
+    }
+    @keyframes themePulse {
+      0% { transform: scale(1) rotate(0deg); }
+      45% { transform: scale(1.08) rotate(-8deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    @keyframes themeExitUp {
+      0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, calc(-50% - 18px)) scale(.92); opacity: 0; }
+    }
+    @keyframes themeEnterFromBelow {
+      0% { transform: translate(-50%, calc(-50% + 18px)) scale(.92); opacity: 0; }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    }
+    @keyframes themeExitDown {
+      0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, calc(-50% + 18px)) scale(.92); opacity: 0; }
+    }
+    @keyframes themeEnterFromAbove {
+      0% { transform: translate(-50%, calc(-50% - 18px)) scale(.92); opacity: 0; }
+      100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    }
+    @keyframes flashYellow {
+      0%   { border-color: rgba(255,206,92,.95); box-shadow: 0 0 10px 2px rgba(255,206,92,.52); }
+      50%  { border-color: rgba(255,206,92,.5);  box-shadow: 0 0 6px 1px rgba(255,206,92,.3); }
+      100% { border-color: rgba(255,255,255,.12); box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 8px 22px rgba(0,0,0,.35); }
+    }
+    .flash-red{  animation: flashRed 1s ease; }
+    .flash-blue{ animation: flashBlue 1s ease; }
+    .flash-green{ animation: flashGreen 1s ease; }
+    .flash-yellow{ animation: flashYellow 1s ease; }
+    .history-panel{
+      position: fixed; right: -420px; top: 66px;
+      width: 400px; height: calc(100% - 66px);
+      display:flex; flex-direction:column;
+      background: var(--side-panel-bg);
+      border-left: 1px solid var(--panel-border-soft);
+      backdrop-filter: blur(14px);
+      box-shadow: -10px 0 30px rgba(0,0,0,.45);
+      padding: 16px; transition: right .25s ease; z-index: 1200;
+      overflow: hidden;
+      resize: horizontal;
+      min-width: 320px;
+      max-width: min(70vw, 860px);
+    }
+    .history-panel.open{ right:0; }
+    .close-history{
+      position:absolute; left:12px; top:12px; width:14px; height:14px; border-radius:50%;
+      border:1px solid rgba(0,0,0,0.25); background:#ff5f57; cursor:pointer; padding:0;
+      box-shadow:0 .5px 0 rgba(0,0,0,0.2) inset;
+    }
+    .close-history:hover::after{
+      content:'×'; position:absolute; inset:0; display:grid; place-items:center;
+      color:#fff; font-weight:700; font-size:12px;
+    }
+    .history-panel h2{ margin:0 0 12px 0; text-align:center; color:var(--muted); flex: 0 0 auto; }
+    .history-box{
+      width:100%; flex:1 1 auto; min-height:0;
+      background: rgba(0,0,0,0.35); border: 1px solid var(--panel-border-soft);
+      border-radius: 14px; padding: 14px; overflow-y:auto; white-space: pre-wrap;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(94,160,255,.55) rgba(255,255,255,.06);
+    }
+    .history-box::-webkit-scrollbar{ width: 10px; }
+    .history-box::-webkit-scrollbar-track{ background: rgba(255,255,255,.04); border-radius: 999px; }
+    .history-box::-webkit-scrollbar-thumb{
+      background: linear-gradient(180deg, rgba(94,160,255,.75), rgba(94,160,255,.42));
+      border-radius: 999px;
+      border: 2px solid rgba(8,12,18,.55);
+    }
+    .panel-resizer{
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 14px;
+      cursor: ew-resize;
+      z-index: 3;
+    }
+    .panel-resizer::before{
+      content:"";
+      position:absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 4px;
+      height: 58px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(94,160,255,.46), rgba(255,255,255,.06));
+      box-shadow: 0 0 10px rgba(94,160,255,.16);
+    }
+    .history-panel .panel-resizer{ left: 0; }
+
+    .ioc-panel{
+      position: fixed; left: calc(-1 * var(--ioc-panel-width) - 20px); top: 66px;
+      width: var(--ioc-panel-width); height: calc(100% - 66px);
+      display:flex; flex-direction:column;
+      background: var(--side-panel-bg);
+      border-right: 1px solid var(--panel-border-soft);
+      backdrop-filter: blur(14px);
+      box-shadow: 10px 0 30px rgba(0,0,0,.45);
+      padding: 16px; transition: left .25s ease; z-index: 1200;
+      overflow: hidden;
+      resize: horizontal;
+      min-width: 320px;
+      max-width: min(55vw, 1400px);
+    }
+    .ioc-panel.open{ left:0; }
+    .close-ioc{
+      position:absolute; right:12px; top:12px; width:14px; height:14px; border-radius:50%;
+      border:1px solid rgba(0,0,0,0.25); background:#ff5f57; cursor:pointer; padding:0;
+      box-shadow:0 .5px 0 rgba(0,0,0,0.2) inset;
+    }
+    .close-ioc:hover::after{
+      content:'×'; position:absolute; inset:0; display:grid; place-items:center;
+      color:#fff; font-weight:700; font-size:12px;
+    }
+    .ioc-panel h2{ margin:0 0 12px 0; text-align:center; color:var(--muted); flex: 0 0 auto; }
+    .ioc-toolbar{
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 6px;
+      flex: 0 0 auto;
+    }
+    .ioc-quick-actions{
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ioc-quick-actions .pill{
+      padding: 6px 11px;
+      font-size: 11px;
+    }
+    .ioc-sections{
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      white-space: normal;
+    }
+    .ioc-section{
+      padding: 12px;
+      border-radius: 16px;
+      border: 1px solid var(--panel-border-soft);
+      background: rgba(255,255,255,0.03);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+    }
+    .ioc-section-header{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .ioc-section-title{
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .ioc-title-text{
+      font-weight: 700;
+      color: var(--text);
+    }
+    .ioc-items{
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ioc-item{
+      padding: 9px 10px;
+      border-radius: 12px;
+      background: rgba(0,0,0,0.18);
+      border: 1px solid rgba(255,255,255,0.06);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .ioc-empty{
+      text-align: center;
+      color: var(--muted);
+      padding: 18px 12px;
+    }
+    .ioc-footer{
+      flex: 0 0 auto;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 12px;
+    }
+    .ioc-panel .panel-resizer{ right: 0; }
+
+    .progress-pill{
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 1500;
+      width: min(340px, calc(100vw - 36px));
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: rgba(10,14,20,.88);
+      border: 1px solid rgba(255,255,255,.12);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 14px 28px rgba(0,0,0,.32);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity .2s ease, transform .2s ease;
+    }
+    .progress-pill.show{
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .progress-top{
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+    .progress-title-row{
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .progress-close{
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      background: transparent;
+      color: rgba(255,255,255,.78);
+      border: 0;
+      font-size: 12px;
+      line-height: 1;
+    }
+    .progress-close:hover{
+      background: rgba(255,255,255,.08);
+      color: #fff;
+    }
+    .progress-message{
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 8px;
+    }
+    .progress-track{
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255,255,255,.08);
+    }
+    .progress-fill{
+      width: 0%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--accent), var(--success));
+      transition: width .15s ease;
+    }
+
+    @media (max-width: 980px){
+      .main-wrapper{ flex-direction: column; }
+      .history-panel{ width: 86vw; }
+      .ioc-panel{ width: 86vw; }
+      .triangle-slider{ width: 126px; }
+      .panel-resizer{ display: none; }
+      .progress-pill{ left: 18px; right: 18px; width: auto; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Top Bar -->
+  <header class="top-header">
+    <!-- Left controls: IOC button -->
+    <div class="left-controls">
+      <button id="iocToggle" class="glass pill">IOCs</button>
+      <button id="themeToggle" class="glass theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+        <span class="theme-icon moon" aria-hidden="true"></span>
+        <span class="theme-icon stars" aria-hidden="true"></span>
+        <span class="theme-icon levelblue-mark" aria-hidden="true"><span></span></span>
+      </button>
+    </div>
+
+    <!-- Centered brand -->
+    <div class="brand brand-centered">
+      <span class="la-badge" aria-hidden="true"><span class="la-l">L</span><span class="la-a">A</span></span>
+      <h1>Log-Arranger</h1>
+    </div>
+
+    <!-- Right controls: font slider + History button -->
+    <div class="top-controls">
+      <button id="importCsvBtn" class="glass pill action-green">Import CSV</button>
+      <div class="font-slider" title="Adjust font size">
+        <span class="font-label">font</span>
+        <div class="triangle-slider">
+          <div class="triangle-track"></div>
+          <input id="fontSlider" type="range" min="12" max="28" value="14" step="1" />
+          <div id="sliderThumb" class="slider-thumb-ghost">14</div>
+        </div>
+      </div>
+      <button id="historyToggle" class="glass pill">History</button>
+    </div>
+  </header>
+  <input id="csvImportInput" class="import-input" type="file" accept=".csv,text/csv" />
+  <div class="status-bar" aria-live="polite">
+    <div id="statusMessage" class="status-message"><button type="button" class="notice-close" data-close-target="statusMessage" aria-label="Close notification">×</button></div>
+    <div id="duplicateBanner" class="duplicate-banner"><button type="button" class="notice-close" data-close-target="duplicateBanner" aria-label="Close duplicate notification">×</button></div>
+  </div>
+
+  <!-- Main two-column area -->
+  <div class="main-wrapper" id="mainWrapper">
+    <!-- LEFT -->
+    <section class="container show-container" id="mainSection">
+      <h2>SIEM / EDR LOG INPUT</h2>
+
+      <div class="textarea-container">
+        <div class="input-editor">
+          <div id="inputLineNumbers" class="line-gutter" aria-hidden="true"><div id="inputLineNumbersTrack" class="line-gutter-track">1</div></div>
+          <div class="line-hover-overlay" aria-hidden="true"><div id="inputHoverHighlight" class="line-hover-highlight"></div></div>
+          <textarea id="inputText" class="logbox" placeholder="Copy &amp; Paste the alert / event logs here:"></textarea>
+        </div>
+
+        <button id="arrangeBtn" class="primary glass pill">Arrange</button>
+
+        <textarea id="outputText" class="logbox" placeholder="Formatted Output" readonly></textarea>
+
+        <div class="button-row">
+          <button id="clearFieldsBtn" class="glass pill">Clear</button>
+          <button id="addToCollectionBtn" class="glass pill action-green">Add</button>
+          <button id="copyOutputBtn" class="glass pill copy">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT -->
+    <section class="container" id="mergeSection">
+      <h2>LOG COLLECTION</h2>
+
+      <div class="textarea-container">
+        <div class="collector-topline">
+          <label class="search-shell compact" for="collectorSearchInput">
+            <input id="collectorSearchInput" type="search" placeholder="Search added logs" />
+            <span id="collectorSearchNav" class="search-nav">
+              <button id="collectorPrevMatchBtn" type="button" class="glass search-nav-btn" aria-label="Previous match">↑</button>
+              <button id="collectorNextMatchBtn" type="button" class="glass search-nav-btn" aria-label="Next match">↓</button>
+            </span>
+            <span id="collectorSearchCount" class="search-count">0 matches</span>
+          </label>
+          <div class="inline-actions">
+            <button id="showOnlyDuplicatesBtn" class="glass pill action-yellow">Show Duplicates</button>
+            <button id="groupByFieldBtn" class="glass pill">Group by Field</button>
+          </div>
+          <div id="logCountBadge" class="log-count">Log count: <strong id="logCount">0</strong></div>
+        </div>
+
+        <div class="editor-stage">
+          <div id="collectorEditor" class="collector-editor">
+            <div id="collectorLineNumbers" class="line-gutter collector-gutter" aria-hidden="true"><div id="collectorLineNumbersTrack" class="line-gutter-track"><div class="line-gutter-row">1</div></div></div>
+            <div id="collectorHighlightLayer" class="highlight-layer" aria-hidden="true"><div id="collectorHighlightContent" class="highlight-content"></div></div>
+            <div class="line-hover-overlay" aria-hidden="true"><div id="collectorHoverHighlight" class="line-hover-highlight"></div></div>
+            <textarea id="collectorText" class="logbox" placeholder="Added logs will appear here" wrap="off"></textarea>
+          </div>
+        </div>
+
+        <div class="merge-toolbar">
+          <button id="undoBtn" class="glass pill">Undo</button>
+          <button id="mergeBtn" class="primary glass pill action-green">Merge</button>
+          <button id="extractIocsBtn" class="glass pill action-yellow">Extract IOCs</button>
+          <button id="clearBottomBtn" class="glass pill">Clear</button>
+          <button id="copyCollectorBtn" class="glass pill copy">Copy</button>
+        </div>
+
+        <div id="mergeOutputWrap" class="merge-output-wrap" aria-hidden="true">
+          <div class="merge-output-header">
+            <div class="merge-output-title">Merged Output</div>
+            <div class="merge-output-actions">
+              <button id="copyMergeBtn" class="glass pill copy">Copy</button>
+              <button id="closeMergeBtn" class="glass merge-close" aria-label="Close merged output">×</button>
+            </div>
+          </div>
+          <textarea id="mergeOutput" class="logbox" placeholder="Merged output will appear here" readonly></textarea>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Slide-in History Panel (hidden by default) -->
+  <aside id="historyPanel" class="history-panel" aria-hidden="true">
+    <div class="panel-resizer" data-panel="historyPanel" aria-hidden="true"></div>
+    <button class="close-history" title="Close" id="closeHistoryBtn"></button>
+    <h2>History</h2>
+    <div id="historyOutput" class="history-box"></div>
+  </aside>
+
+  <!-- Slide-in IOC Panel (hidden by default) -->
+  <aside id="iocPanel" class="ioc-panel" aria-hidden="true">
+    <div class="panel-resizer" data-panel="iocPanel" aria-hidden="true"></div>
+    <button class="close-ioc" title="Close" id="closeIocBtn"></button>
+    <h2>Indicators of Compromise</h2>
+    <div class="ioc-toolbar">
+      <label class="search-shell compact" for="iocSearchInput">
+        <input id="iocSearchInput" type="search" placeholder="Search IOC results" />
+        <span id="iocSearchNav" class="search-nav">
+          <button id="iocPrevMatchBtn" type="button" class="glass search-nav-btn" aria-label="Previous IOC match">↑</button>
+          <button id="iocNextMatchBtn" type="button" class="glass search-nav-btn" aria-label="Next IOC match">↓</button>
+        </span>
+        <span id="iocSearchCount" class="search-count">0 matches</span>
+      </label>
+    </div>
+    <div id="iocOutputPanel" class="history-box" aria-live="polite"></div>
+    <div class="ioc-footer">
+      <div class="ioc-quick-actions">
+        <button id="copyPublicIpsBtn" class="glass pill copy">Copy Public IPs</button>
+        <button id="copyDomainsBtn" class="glass pill copy">Copy Domains</button>
+        <button id="copyHashesBtn" class="glass pill copy">Copy Hashes</button>
+      </div>
+      <button id="iocViewToggle" class="glass pill action-yellow">Samples View</button>
+    </div>
+  </aside>
+  <div id="progressPill" class="progress-pill" aria-live="polite" aria-hidden="true">
+    <div class="progress-top">
+      <div class="progress-title-row">
+        <span id="progressTitle">Working</span>
+        <button id="progressCloseBtn" type="button" class="progress-close" aria-label="Close progress">×</button>
+      </div>
+      <span id="progressPercent">0%</span>
+    </div>
+    <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+    <div id="progressMessage" class="progress-message">Preparing…</div>
+  </div>
+
+  <script>
+    const DEFAULT_TEXTAREA_FONT = 14;
+    let currentTextareaFont = DEFAULT_TEXTAREA_FONT;
+    const themeModes = ['dark', 'levelblue'];
+    let activeTheme = 'dark';
+
+    const collectorStateStack = [];
+    let historyEventCount = 0;
+    let statusTimer = null;
+    let duplicateBannerTimer = null;
+    let iocViewMode = 'samples';
+    let latestIOCSections = [];
+    const duplicateLineColors = ['dup-purple', 'dup-red', 'dup-yellow', 'dup-orange', 'dup-cyan', 'dup-pink'];
+
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTextareaFont(DEFAULT_TEXTAREA_FONT);
+      initializeInputLineNumbers();
+      initializeCollectorLineNumbers();
+
+      const slider = document.getElementById('fontSlider');
+      const thumb  = document.getElementById('sliderThumb');
+
+      const positionThumb = () => {
+        const min = +slider.min;
+        const max = +slider.max;
+        const val = +slider.value;
+        const pct = (val - min) / (max - min);
+        const x = pct * slider.clientWidth;
+        thumb.style.left = `${x}px`;
+        thumb.textContent = `${val}`;
+      };
+
+      const applySlider = (v) => {
+        const size = Math.max(12, Math.min(28, +v || DEFAULT_TEXTAREA_FONT));
+        currentTextareaFont = size;
+        applyTextareaFont(size);
+        positionThumb();
+      };
+
+      slider.addEventListener('input', (e) => applySlider(e.target.value));
+      window.addEventListener('resize', positionThumb);
+      applySlider(slider.value);
+
+      const historyPanel = document.getElementById('historyPanel');
+      const toggleBtn = document.getElementById('historyToggle');
+      const closeBtn  = document.getElementById('closeHistoryBtn');
+      const themeBtn = document.getElementById('themeToggle');
+      const importBtn = document.getElementById('importCsvBtn');
+      const importInput = document.getElementById('csvImportInput');
+      const logCountBadge = document.getElementById('logCountBadge');
+      const toggleHistory = () => {
+        const isOpen = historyPanel.classList.toggle('open');
+        historyPanel.setAttribute('aria-hidden', String(!isOpen));
+      };
+      toggleBtn.addEventListener('click', toggleHistory);
+      closeBtn.addEventListener('click', toggleHistory);
+      themeBtn.addEventListener('click', cycleTheme);
+      importBtn.addEventListener('click', () => importInput.click());
+      importInput.addEventListener('change', handleCsvImport);
+      logCountBadge.addEventListener('dblclick', selectLogCountBadge);
+
+      const iocPanel  = document.getElementById('iocPanel');
+      const iocToggle = document.getElementById('iocToggle');
+      const closeIoc  = document.getElementById('closeIocBtn');
+      const iocViewToggle = document.getElementById('iocViewToggle');
+      const toggleIOC = () => {
+        const isOpen = iocPanel.classList.toggle('open');
+        iocPanel.setAttribute('aria-hidden', String(!isOpen));
+      };
+      iocToggle.addEventListener('click', toggleIOC);
+      closeIoc.addEventListener('click', toggleIOC);
+      iocViewToggle.addEventListener('click', toggleIOCView);
+      updateIOCViewToggleLabel();
+      updateIOCPanelWidth();
+      applyTheme(activeTheme);
+      window.addEventListener('resize', updateIOCPanelWidth);
+
+      initializePanelResizers();
+      initializeNotificationClosers();
+    });
+
+    function formatText() {
+      const inputText = document.getElementById('inputText').value;
+      const lines = getLogicalLineEntries(inputText).map((entry) => entry.text);
+
+      if (lines.length % 2 !== 0) {
+        alert('Arrange: Edit log input, ensure an even number of lines');
+        return;
+      }
+
+      const result = [];
+      for (let i = 0; i < lines.length; i += 2) {
+        result.push(`${lines[i]}: ${formatArrangedValue(lines[i + 1])}`);
+      }
+
+      const output = result.join('\n');
+      const outEl = document.getElementById('outputText');
+      outEl.value = output;
+      flashBox(outEl, 'red');
+      appendEventLogsToHistory([output]);
+      showStatus('Arranged logs successfully.', 'blue');
+    }
+
+    function formatArrangedValue(value) {
+      const trimmedValue = value.trim();
+      if (!trimmedValue.startsWith('{') && !trimmedValue.startsWith('[')) {
+        return value;
+      }
+
+      const valueLines = value.split('\n');
+      if (valueLines.length <= 1) return value;
+      return valueLines.map((line, index) => (index === 0 ? line : `  ${line}`)).join('\n');
+    }
+
+    function clearFields() {
+      const inputEl  = document.getElementById('inputText');
+      const outputEl = document.getElementById('outputText');
+      inputEl.value = '';
+      outputEl.value = '';
+      flashBox(inputEl, 'red');
+      flashBox(outputEl, 'red');
+    }
+
+    function addToCollection() {
+      const arranged  = document.getElementById('outputText').value.trim();
+
+      if (!arranged) {
+        alert('Nothing to add. Please click Arrange first.');
+        return;
+      }
+      appendBlocksToCollection([arranged], {
+        flashColor: 'green',
+        successMessage: 'Log added to collection.',
+        duplicateMessage: 'Duplicate log added.'
+      });
+    }
+
+    function undoLastAddition() {
+      if (!collectorStateStack.length) {
+        alert('Undo: There is nothing to undo');
+        return;
+      }
+      const collector = document.getElementById('collectorText');
+      const collectorEditor = document.getElementById('collectorEditor');
+      collector.value = collectorStateStack.pop();
+      updateLogCount();
+      if (window.updateCollectorLineNumbers) window.updateCollectorLineNumbers();
+      refreshDuplicateState();
+      flashBox(collectorEditor || collector, 'red');
+      showStatus('Last added log removed.', 'red');
+    }
+
+    function clearBottom() {
+      const collector  = document.getElementById('collectorText');
+      const collectorEditor = document.getElementById('collectorEditor');
+      const mergedOut  = document.getElementById('mergeOutput');
+      collector.value = '';
+      mergedOut.value = '';
+      collectorStateStack.length = 0;
+      updateLogCount();
+      if (window.updateCollectorLineNumbers) window.updateCollectorLineNumbers();
+      hideDuplicateBanner();
+      closeMergeOutput();
+      flashBox(collectorEditor || collector, 'red');
+    }
+
+    function normalizeCollectionBlock(block) {
+      return String(block || '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map((line) => line.replace(/\s+$/g, ''))
+        .join('\n')
+        .trim();
+    }
+
+    function appendBlocksToCollection(blocks, options = {}) {
+      const collector = document.getElementById('collectorText');
+      const collectorEditor = document.getElementById('collectorEditor');
+      const normalizedBlocks = blocks
+        .map(normalizeCollectionBlock)
+        .filter(Boolean);
+
+      if (!normalizedBlocks.length) {
+        return false;
+      }
+
+      const duplicateCountBefore = countDuplicateBlocks(collector.value);
+      if (!options.skipStatePush) {
+        collectorStateStack.push(collector.value);
+      }
+      const incomingText = normalizedBlocks.join('\n\n');
+
+      collector.value = collector.value.trim()
+        ? `${collector.value.trim()}\n\n${incomingText}\n`
+        : `${incomingText}\n`;
+
+      updateLogCount();
+      if (window.updateCollectorLineNumbers) window.updateCollectorLineNumbers();
+
+      const duplicateCountAfter = countDuplicateBlocks(collector.value);
+      const flashColor = options.flashColor || 'red';
+      flashBox(collectorEditor || collector, flashColor);
+
+      if (duplicateCountAfter > duplicateCountBefore) {
+        showDuplicateBanner(`Duplicate logs detected in Added Logs (${duplicateCountAfter}).`);
+        showStatus(options.duplicateMessage || options.successMessage || 'Duplicate logs added.', 'red');
+      } else {
+        hideDuplicateBanner();
+        showStatus(options.successMessage || 'Logs added to collection.', 'blue');
+      }
+
+      return true;
+    }
+
+    async function handleCsvImport(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      try {
+        const csvText = await file.text();
+        importCsvToCollection(csvText, file.name);
+      } catch {
+        alert('Import: Unable to read CSV file');
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    function importCsvToCollection(csvText, fileName = 'CSV') {
+      const parsedRows = parseCsv(csvText);
+      if (!parsedRows.length) {
+        alert('Import: CSV file is empty');
+        return;
+      }
+
+      const headers = parsedRows[0].map((header, index) => {
+        const cleanHeader = sanitizeLogInput(String(header || '')).trim();
+        return cleanHeader || `Column ${index + 1}`;
+      });
+
+      const dataRows = parsedRows
+        .slice(1)
+        .map((row) => row.map((cell) => sanitizeLogInput(String(cell || '')).trim()))
+        .filter((row) => row.some((cell) => cell !== ''));
+
+      if (!dataRows.length) {
+        alert('Import: CSV file contains headers but no log rows');
+        return;
+      }
+
+      const importedBlocks = dataRows
+        .map((row) => headers
+          .map((header, index) => `${header}: ${row[index] || ''}`.trim())
+          .filter((line) => !line.endsWith(':'))
+          .join('\n'))
+        .filter(Boolean);
+
+      if (!importedBlocks.length) {
+        alert('Import: No valid log entries found in CSV');
+        return;
+      }
+
+      const collector = document.getElementById('collectorText');
+      const previousCollectorValue = collector.value;
+      collector.value = '';
+      updateLogCount();
+      if (window.updateCollectorLineNumbers) window.updateCollectorLineNumbers();
+      hideDuplicateBanner();
+
+      const imported = appendBlocksToCollection(importedBlocks, {
+        flashColor: 'green',
+        successMessage: `Imported ${importedBlocks.length} CSV log${importedBlocks.length === 1 ? '' : 's'} from ${fileName}.`,
+        duplicateMessage: `Imported ${importedBlocks.length} CSV log${importedBlocks.length === 1 ? '' : 's'} with duplicates from ${fileName}.`,
+        skipStatePush: true
+      });
+
+      if (imported && previousCollectorValue) {
+        collectorStateStack.push(previousCollectorValue);
+      }
+      if (imported) {
+        appendEventLogsToHistory(importedBlocks);
+      }
+    }
+
+    function mergeCollected() {
+      const raw = document.getElementById('collectorText').value;
+      const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean);
+
+      const map = new Map();
+      for (const line of lines) {
+        const idx = line.indexOf(':');
+        if (idx < 0) continue;
+        const key = line.slice(0, idx).trim();
+        const value = line.slice(idx + 1).trim();
+        if (!map.has(key)) map.set(key, []);
+        const arr = map.get(key);
+        if (!arr.includes(value)) arr.push(value);
+      }
+
+      const merged = [];
+      for (const [k, v] of map.entries()) {
+        merged.push(`${k}: ${v.join(', ')}`);
+      }
+
+      const mergedEl = document.getElementById('mergeOutput');
+      const mergedWrap = document.getElementById('mergeOutputWrap');
+      mergedEl.value = merged.join('\n');
+      mergedWrap.classList.add('open');
+      mergedWrap.setAttribute('aria-hidden', 'false');
+      flashBox(mergedEl, 'green');
+      showStatus('Merged collected logs.', 'blue');
+    }
+
+    function closeMergeOutput() {
+      const mergedWrap = document.getElementById('mergeOutputWrap');
+      if (!mergedWrap) return;
+      mergedWrap.classList.remove('open');
+      mergedWrap.setAttribute('aria-hidden', 'true');
+    }
+
+    const ipv4Octet = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+    function isValidIPv4(ip) {
+      const parts = ip.split('.');
+      if (parts.length !== 4) return false;
+      return parts.every(part => ipv4Octet.test(part));
+    }
+
+    function isValidIPv6(ip) {
+      if (!ip || typeof ip !== 'string') return false;
+
+      // Strip brackets like [2001:db8::1]
+      if (ip.startsWith('[') && ip.endsWith(']')) {
+        ip = ip.slice(1, -1);
+      }
+
+      // Reject zone IDs for now, e.g. fe80::1%eth0
+      if (ip.includes('%')) return false;
+
+      // IPv4-embedded tail
+      let ipv4Tail = null;
+      if (ip.includes('.')) {
+        const lastColon = ip.lastIndexOf(':');
+        if (lastColon === -1) return false;
+
+        ipv4Tail = ip.slice(lastColon + 1);
+        if (!isValidIPv4(ipv4Tail)) return false;
+
+        ip = ip.slice(0, lastColon) + ':ipv4';
+      }
+
+      // Only hex, colon, and placeholder allowed now
+      if (!/^[0-9A-Fa-f:]+(?::ipv4)?$/.test(ip)) return false;
+
+      const hasDoubleColon = ip.includes('::');
+      if ((ip.match(/::/g) || []).length > 1) return false;
+
+      let parts = [];
+      if (hasDoubleColon) {
+        const [left, right] = ip.split('::');
+        const leftParts = left ? left.split(':') : [];
+        const rightParts = right ? right.split(':') : [];
+
+        if (![...leftParts, ...rightParts].every(p => p === 'ipv4' || /^[0-9A-Fa-f]{1,4}$/.test(p))) {
+          return false;
+        }
+
+        const explicitCount = leftParts.length + rightParts.length;
+        const totalNeeded = ip.includes(':ipv4') ? 7 : 8;
+
+        if (explicitCount >= totalNeeded) return false;
+
+        return true;
+      }
+
+      parts = ip.split(':');
+
+      const expectedCount = ip.includes(':ipv4') ? 7 : 8;
+      if (parts.length !== expectedCount) return false;
+
+      return parts.every(p => p === 'ipv4' || /^[0-9A-Fa-f]{1,4}$/.test(p));
+    }
+
+    function extractValidIPv6(text) {
+      const ipv6CandidateRe = /(?<![A-Fa-f0-9:.])(?:[A-Fa-f0-9:.]*:[A-Fa-f0-9:.]*)(?![A-Fa-f0-9:.])/g;
+      const candidates = text.match(ipv6CandidateRe) || [];
+      return [...new Set(candidates.filter(isValidIPv6))];
+    }
+
+    function extractIOCs() {
+      const text = document.getElementById('collectorText').value;
+      const iocPanelBox = document.getElementById('iocOutputPanel');
+      const normalizedUrlText = text.replace(/\[\.\]|\(\.\)|\{.\}/g, '.');
+
+      const stripPunct = (s) => s.replace(/[),.;:"'\]\}>]+$/g, '').replace(/^[\(\[\{<]+/g, '');
+      const unwrapSquareBrackets = (s) => s.replace(/^\[+/, '').replace(/\]+$/, '');
+      const normalizeUrlLikeIOC = (s) => unwrapSquareBrackets(stripPunct(s)).replace(/\[\.\]|\(\.\)|\{.\}/g, '.');
+
+      const ipv4Re = /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})\b/g;
+      const urlRe  = /\bhttps?:\/\/[^\s"'<>()]+/gi;
+      const domainRe = /\b(?!@)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|edu|gov|mil|io|co|info|biz|app|dev|ai|me|us|uk|ca|au|de|fr|nl|jp|in|ch|it|es|se|no|fi|tv|ly|cc)(?:\/[^\s"'<>()]*)?\b/gi;
+      const windowsPathRe = /\b[a-zA-Z]:\\(?:[^\\/:*?"<>|\r\n]+\\)*[^\\/:*?"<>|\r\n]+\.[a-zA-Z0-9]{1,12}\b/g;
+      const unixPathRe = /(?:\/[^/\n]+)+\/[^/\n]+\.[a-zA-Z0-9]{1,12}\b/g;
+      const fileNameRe = /\b[\w()\-]+\.(?:exe|dll|sys|txt|log|csv|json|xml|yml|yaml|ps1|bat|cmd|js|vbs|hta|zip|rar|7z|pdf|doc|docx|xls|xlsx|ppt|pptx|msi|iso|img|tmp|dat|bin|scr|jar|py|sh)\b/gi;
+      const scriptNameRe = /\b[\w()\-]+\.(?:ps|ps1|psm1|psd1|bat|cmd|js|vbs|hta|jar|py|pyw|sh|bash|zsh|ksh|csh|tcsh|pl|rb|php|wsf|wsh)\b/gi;
+
+      const md5Re    = /\b[a-fA-F0-9]{32}\b/g;
+      const sha1Re   = /\b[a-fA-F0-9]{40}\b/g;
+      const sha256Re = /\b[a-fA-F0-9]{64}\b/g;
+      const sha512Re = /\b[a-fA-F0-9]{128}\b/g;
+
+      const grab = (re) => Array.from(text.matchAll(re), (m) => stripPunct(m[0]));
+      const grabFromText = (sourceText, re) => Array.from(sourceText.matchAll(re), (m) => stripPunct(m[0]));
+
+      const ipv4  = new Set(grab(ipv4Re));
+      const ipv6  = new Set(extractValidIPv6(text).map(stripPunct));
+      const urls1 = new Set(grabFromText(normalizedUrlText, urlRe).map(normalizeUrlLikeIOC));
+      const filePaths = [...new Set([...grab(windowsPathRe), ...grab(unixPathRe)].map(unwrapSquareBrackets))];
+      const scriptPaths = filePaths.filter((path) => isScriptName(getFileNameFromPath(path)));
+      const scriptPathEntries = scriptPaths.map((path) => `${getFileNameFromPath(path)} --- ${path}`);
+      const bareScriptNames = [...new Set(grab(scriptNameRe))].filter((name) => !filePaths.some((path) => path.endsWith(name)));
+      const scripts = [...new Set([...scriptPathEntries, ...bareScriptNames])].sort();
+      const urls2 = new Set(grabFromText(normalizedUrlText, domainRe).map(normalizeUrlLikeIOC));
+      const urls = new Set(
+        [...urls1, ...[...urls2].filter((u) => ![...urls1].some((h) => h.includes(u)) && !isLikelyFileName(u) && !isScriptName(u) && !looksLikeFilePath(u))]
+      );
+
+      const md5    = new Set(grab(md5Re));
+      const sha1   = new Set(grab(sha1Re));
+      const sha256 = new Set(grab(sha256Re));
+      const sha512 = new Set(grab(sha512Re));
+
+      const classifiedIPv4 = classifyIPv4Addresses([...ipv4]);
+      const privateLocalIPv4 = [
+        ...classifiedIPv4.private,
+        ...classifiedIPv4.loopback,
+        ...classifiedIPv4.apipa,
+        ...classifiedIPv4.carrierNat,
+        ...classifiedIPv4.reserved
+      ].sort();
+
+      latestIOCSections = [
+        { title: 'Observed Private/Local IP Addresses', items: privateLocalIPv4 },
+        { title: 'Observed IPv4 Addresses', items: classifiedIPv4.public },
+        { title: 'Observed IPv6 Addresses', items: [...ipv6].sort() },
+        { title: 'Observed URLs/Domains', items: [...urls].sort() },
+        { title: 'Observed Scripts', items: scripts },
+        { title: 'Observed MD5 File Hashes', items: [...md5].sort() },
+        { title: 'Observed SHA-1 File Hashes', items: [...sha1].sort() },
+        { title: 'Observed SHA-256 File Hashes', items: [...sha256].sort() },
+        { title: 'Observed SHA-512 File Hashes', items: [...sha512].sort() }
+      ].filter((section) => section.items.length);
+
+      iocPanelBox.textContent = formatIOCOutput();
+      updateIOCPanelWidth();
+      flashBox(iocPanelBox, 'yellow');
+      const iocPanel = document.getElementById('iocPanel');
+      if (!iocPanel.classList.contains('open')) {
+        iocPanel.classList.add('open');
+        iocPanel.setAttribute('aria-hidden', 'false');
+      }
+      showStatus(latestIOCSections.length ? 'IOCs extracted.' : 'No IOCs detected.', latestIOCSections.length ? 'blue' : 'red');
+    }
+
+    function formatJsonResults(jsonString) {
+      try {
+        const arr = JSON.parse(jsonString);
+        const lines = [];
+        if (Array.isArray(arr)) {
+          arr.forEach((obj, i) => {
+            Object.entries(obj).forEach(([k, v]) => lines.push(`${k}: ${v}`));
+            if (arr.length > 1 && i < arr.length - 1) lines.push('');
+          });
+        } else if (typeof arr === 'object') {
+          Object.entries(arr).forEach(([k, v]) => lines.push(`${k}: ${v}`));
+        } else {
+          return jsonString;
+        }
+        return lines.join('\n');
+      } catch {
+        return jsonString;
+      }
+    }
+
+    function appendToHistory(title, output) {
+      const el = document.getElementById('historyOutput');
+      const sep = '\n======================\n';
+      const entry = `${title}:\n${output}`;
+      el.textContent = el.textContent.trim() ? el.textContent + sep + entry : entry;
+    }
+
+    function appendEventLogsToHistory(blocks) {
+      blocks
+        .map(normalizeCollectionBlock)
+        .filter(Boolean)
+        .forEach((block) => {
+          historyEventCount += 1;
+          appendToHistory(`Event Log (${historyEventCount})`, block);
+        });
+    }
+
+    function copyOutput(id, sourceTextareaId) {
+      const el = document.getElementById(id);
+      el.focus();
+      el.select();
+      if (document.queryCommandSupported && document.queryCommandSupported('copy')) {
+        document.execCommand('copy');
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(el.value).catch(() => {});
+      }
+      const src = document.getElementById(sourceTextareaId);
+      if (src) flashBox(src, 'blue');
+      showStatus('Copied to clipboard.', 'blue');
+    }
+
+    function sanitizeLogInput(text) {
+      return text
+        .replace(/\uFFFD/g, '')
+        .replace(/\u25BE|\u25BC|\u2304/g, '');
+    }
+
+    function isLikelyFileName(value) {
+      return /\b[\w()\-]+\.(?:exe|dll|sys|txt|log|csv|json|xml|yml|yaml|ps1|bat|cmd|js|vbs|hta|zip|rar|7z|pdf|doc|docx|xls|xlsx|ppt|pptx|msi|iso|img|tmp|dat|bin|scr|jar|py|sh)\b/i.test(value) && !/^https?:\/\//i.test(value);
+    }
+
+    function isScriptName(value) {
+      return /\b[\w()\-]+\.(?:ps|ps1|psm1|psd1|bat|cmd|js|vbs|hta|jar|py|pyw|sh|bash|zsh|ksh|csh|tcsh|pl|rb|php|wsf|wsh)\b/i.test(value) && !/^https?:\/\//i.test(value);
+    }
+
+    function looksLikeFilePath(value) {
+      return /^[a-zA-Z]:\\/.test(value) || value.startsWith('/');
+    }
+
+    function getFileNameFromPath(path) {
+      const normalized = path.replace(/\\/g, '/');
+      const parts = normalized.split('/');
+      return parts[parts.length - 1] || path;
+    }
+
+    function getLogicalLines(text) {
+      return getLogicalLineEntries(text).map((entry) => entry.text);
+    }
+
+    function getLogicalLineEntries(text) {
+      const sanitizedText = sanitizeLogInput(text);
+      const rawLines = sanitizedText.split('\n');
+      const logicalLines = [];
+
+      for (let index = 0; index < rawLines.length; index += 1) {
+        const trimmedLine = rawLines[index].trim();
+        if (!trimmedLine) continue;
+
+        if (trimmedLine.startsWith('{') || trimmedLine.startsWith('[')) {
+          const jsonBlock = collectJsonBlock(rawLines, index);
+          logicalLines.push({
+            text: jsonBlock.text,
+            span: Math.max(1, jsonBlock.endIndex - index + 1)
+          });
+          index = jsonBlock.endIndex;
+        } else {
+          logicalLines.push({
+            text: trimmedLine,
+            span: 1
+          });
+        }
+      }
+
+      return logicalLines.filter((entry) => entry.text !== '');
+    }
+
+    function collectJsonBlock(lines, startIndex) {
+      let combined = '';
+      let depth = 0;
+      let inString = false;
+      let escaping = false;
+      let started = false;
+
+      for (let index = startIndex; index < lines.length; index += 1) {
+        const line = lines[index];
+        combined += `${combined ? '\n' : ''}${line}`;
+
+        for (const char of line) {
+          if (escaping) {
+            escaping = false;
+            continue;
+          }
+          if (char === '\\' && inString) {
+            escaping = true;
+            continue;
+          }
+          if (char === '"') {
+            inString = !inString;
+            continue;
+          }
+          if (inString) continue;
+          if (char === '{' || char === '[') {
+            depth += 1;
+            started = true;
+          } else if (char === '}' || char === ']') {
+            depth = Math.max(0, depth - 1);
+          }
+        }
+
+        if (started && depth === 0) {
+          return { text: combined.trim(), endIndex: index };
+        }
+      }
+
+      return { text: lines[startIndex].trim(), endIndex: startIndex };
+    }
+
+    function applyTextareaFont(px) {
+      document.querySelectorAll('textarea.logbox').forEach((t) => {
+        t.style.fontSize = `${px}px`;
+      });
+      document.documentElement.style.setProperty('--editor-font-size', `${px}px`);
+      const gutterTrack = document.getElementById('inputLineNumbersTrack');
+      if (gutterTrack) {
+        gutterTrack.style.fontSize = `${px}px`;
+      }
+      const collectorTrack = document.getElementById('collectorLineNumbersTrack');
+      if (collectorTrack) {
+        collectorTrack.style.fontSize = `${px}px`;
+      }
+    }
+
+    function updateLogCount() {
+      const countEl = document.getElementById('logCount');
+      const collector = document.getElementById('collectorText');
+      const currentCount = collector ? splitLogBlocks(collector.value).length : 0;
+      if (countEl) countEl.textContent = String(currentCount);
+    }
+
+    function applyTheme(themeName) {
+      activeTheme = themeModes.includes(themeName) ? themeName : 'dark';
+      document.body.setAttribute('data-theme', activeTheme);
+      const themeBtn = document.getElementById('themeToggle');
+      if (themeBtn) {
+        themeBtn.classList.toggle('levelblue-active', activeTheme === 'levelblue');
+        const label = activeTheme === 'dark' ? 'Dark Mode' : 'LevelBlue';
+        themeBtn.setAttribute('aria-label', label);
+        themeBtn.setAttribute('title', label);
+      }
+    }
+
+    function cycleTheme() {
+      const themeBtn = document.getElementById('themeToggle');
+      if (themeBtn) {
+        const nextIndex = (themeModes.indexOf(activeTheme) + 1) % themeModes.length;
+        const nextTheme = themeModes[nextIndex];
+        themeBtn.dataset.themeDirection = nextTheme === 'levelblue' ? 'up' : 'down';
+        themeBtn.classList.remove('theme-animating');
+        void themeBtn.offsetWidth;
+        themeBtn.classList.add('theme-animating');
+        applyTheme(nextTheme);
+        return;
+      }
+      const nextIndex = (themeModes.indexOf(activeTheme) + 1) % themeModes.length;
+      applyTheme(themeModes[nextIndex]);
+    }
+
+    function selectLogCountBadge() {
+      const badge = document.getElementById('logCountBadge');
+      if (!badge) return;
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(badge);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    function flashBox(el, color = 'red'){
+      el.classList.remove('flash-red', 'flash-blue', 'flash-green', 'flash-yellow');
+      void el.offsetWidth;
+      el.classList.add(
+        color === 'yellow' ? 'flash-yellow' :
+        color === 'blue' ? 'flash-blue' :
+        color === 'green' ? 'flash-green' :
+        'flash-red'
+      );
+    }
+
+    function showStatus(message, tone = 'blue') {
+      const el = document.getElementById('statusMessage');
+      if (!el) return;
+      const closeBtn = el.querySelector('.notice-close');
+      el.textContent = message;
+      if (closeBtn) el.appendChild(closeBtn);
+      el.classList.remove('status-red');
+      if (tone === 'red') el.classList.add('status-red');
+      el.classList.add('show');
+      window.clearTimeout(statusTimer);
+      statusTimer = window.setTimeout(() => {
+        el.classList.remove('show');
+      }, 5000);
+    }
+
+    function showDuplicateBanner(message) {
+      const el = document.getElementById('duplicateBanner');
+      if (!el) return;
+      const closeBtn = el.querySelector('.notice-close');
+      el.textContent = message;
+      if (closeBtn) el.appendChild(closeBtn);
+      el.classList.add('show');
+      window.clearTimeout(duplicateBannerTimer);
+      duplicateBannerTimer = window.setTimeout(() => {
+        el.classList.remove('show');
+      }, 5000);
+    }
+
+    function hideDuplicateBanner() {
+      const el = document.getElementById('duplicateBanner');
+      if (!el) return;
+      window.clearTimeout(duplicateBannerTimer);
+      el.classList.remove('show');
+    }
+
+    function splitLogBlocks(text) {
+      return text
+        .split(/\n\s*\n/g)
+        .map((block) => block.trim())
+        .filter(Boolean);
+    }
+
+    function countDuplicateBlocks(text) {
+      const seen = new Map();
+      let duplicates = 0;
+      for (const block of splitLogBlocks(text)) {
+        const count = (seen.get(block) || 0) + 1;
+        seen.set(block, count);
+        if (count === 2) duplicates += 1;
+      }
+      return duplicates;
+    }
+
+    function classifyIPv4Addresses(addresses) {
+      const buckets = {
+        public: [],
+        private: [],
+        loopback: [],
+        apipa: [],
+        carrierNat: [],
+        reserved: []
+      };
+
+      addresses.forEach((ip) => {
+        const octets = ip.split('.').map(Number);
+        if (octets.length !== 4 || octets.some((octet) => Number.isNaN(octet))) return;
+
+        const [a, b] = octets;
+        if (a === 10) {
+          buckets.private.push(ip);
+        } else if (a === 172 && b >= 16 && b <= 31) {
+          buckets.private.push(ip);
+        } else if (a === 192 && b === 168) {
+          buckets.private.push(ip);
+        } else if (a === 127) {
+          buckets.loopback.push(ip);
+        } else if (a === 169 && b === 254) {
+          buckets.apipa.push(ip);
+        } else if (a === 100 && b >= 64 && b <= 127) {
+          buckets.carrierNat.push(ip);
+        } else if (
+          a === 0 ||
+          (a === 192 && b === 0) ||
+          (a === 192 && b === 0 && octets[2] === 2) ||
+          (a === 192 && b === 88 && octets[2] === 99) ||
+          (a === 198 && (b === 18 || b === 19)) ||
+          (a === 198 && b === 51 && octets[2] === 100) ||
+          (a === 203 && b === 0 && octets[2] === 113) ||
+          a >= 224
+        ) {
+          buckets.reserved.push(ip);
+        } else {
+          buckets.public.push(ip);
+        }
+      });
+
+      Object.keys(buckets).forEach((key) => buckets[key].sort());
+      return buckets;
+    }
+
+    function refreshDuplicateState() {
+      const duplicateCount = countDuplicateBlocks(document.getElementById('collectorText').value);
+      if (duplicateCount > 0) {
+        showDuplicateBanner(`Duplicate logs detected in Added Logs (${duplicateCount}).`);
+      } else {
+        hideDuplicateBanner();
+      }
+    }
+
+    function formatIOCOutput() {
+      return latestIOCSections.length
+        ? latestIOCSections.map((section) => {
+        const values =
+          iocViewMode === 'list'
+            ? section.items.join(', ')
+            : section.items.map((item) => `     - ${item}`).join('\n');
+        return `${section.title}:\n${values}`;
+      }).join('\n\n')
+        : 'No IOCs detected.';
+    }
+
+    function updateIOCPanelWidth() {
+      if (window.__iocPanelUserSized || window.__iocPanelHasAutoOpened) return;
+      const iocPanel = document.getElementById('iocPanel');
+      const output = document.getElementById('iocOutputPanel');
+      if (!iocPanel || !output) return;
+
+      const text = output.textContent || 'No IOCs detected.';
+      const lines = text.split('\n');
+      const style = window.getComputedStyle(output);
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d');
+      if (!context) return;
+
+      context.font = `${style.fontWeight} ${style.fontSize} / ${style.lineHeight} ${style.fontFamily}`;
+      const widestLine = lines.reduce((max, line) => Math.max(max, context.measureText(line || ' ').width), 0);
+      const baseWidth = Math.ceil(widestLine + 96);
+      const minWidth = 400;
+      const maxWidth = Math.min(Math.floor(window.innerWidth * 0.55), 1400, window.innerWidth - 20);
+      const panelWidth = Math.max(minWidth, Math.min(baseWidth, maxWidth));
+
+      document.documentElement.style.setProperty('--ioc-panel-width', `${panelWidth}px`);
+    }
+
+    function updateIOCViewToggleLabel() {
+      const toggleBtn = document.getElementById('iocViewToggle');
+      if (!toggleBtn) return;
+      toggleBtn.textContent = iocViewMode === 'list' ? 'List View' : 'Samples View';
+    }
+
+    function toggleIOCView() {
+      iocViewMode = iocViewMode === 'list' ? 'samples' : 'list';
+      const output = document.getElementById('iocOutputPanel');
+      updateIOCViewToggleLabel();
+      if (output) {
+        output.textContent = formatIOCOutput();
+      }
+      updateIOCPanelWidth();
+    }
+
+    function parseCsv(csvText) {
+      const rows = [];
+      let row = [];
+      let cell = '';
+      let inQuotes = false;
+
+      for (let i = 0; i < csvText.length; i += 1) {
+        const char = csvText[i];
+        const nextChar = csvText[i + 1];
+
+        if (char === '"') {
+          if (inQuotes && nextChar === '"') {
+            cell += '"';
+            i += 1;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (char === ',' && !inQuotes) {
+          row.push(cell);
+          cell = '';
+        } else if ((char === '\n' || char === '\r') && !inQuotes) {
+          if (char === '\r' && nextChar === '\n') i += 1;
+          row.push(cell);
+          rows.push(row);
+          row = [];
+          cell = '';
+        } else {
+          cell += char;
+        }
+      }
+
+      if (cell.length || row.length) {
+        row.push(cell);
+        rows.push(row);
+      }
+
+      return rows
+        .map((parsedRow) => parsedRow.map((cellValue) => cellValue.trim()))
+        .filter((parsedRow) => parsedRow.some((cellValue) => cellValue !== ''));
+    }
+
+    function initializeInputLineNumbers() {
+      const input = document.getElementById('inputText');
+      const gutter = document.getElementById('inputLineNumbers');
+      const gutterTrack = document.getElementById('inputLineNumbersTrack');
+      const hoverHighlight = document.getElementById('inputHoverHighlight');
+      if (!input || !gutter || !gutterTrack || !hoverHighlight) return;
+
+      attachGutterHover(gutterTrack, input, hoverHighlight);
+
+      const syncLineNumbers = () => {
+        const logicalEntries = getLogicalLineEntries(input.value);
+        const gutterRows = logicalEntries.length
+          ? logicalEntries.flatMap((entry, index) => [
+              { text: String(index + 1), span: entry.span, highlightable: true },
+              ...Array.from({ length: entry.span - 1 }, () => ({ text: '' }))
+            ])
+          : [{ text: '1' }];
+
+        const lineCount = logicalEntries.length || 1;
+        renderGutterRows(gutterTrack, gutterRows);
+        gutter.classList.toggle('odd', lineCount % 2 !== 0);
+        gutterTrack.style.transform = `translateY(-${input.scrollTop}px)`;
+      };
+
+      input.addEventListener('input', syncLineNumbers);
+      input.addEventListener('scroll', () => {
+        gutterTrack.style.transform = `translateY(-${input.scrollTop}px)`;
+      });
+      syncLineNumbers();
+    }
+
+    function initializeCollectorLineNumbers() {
+      const collector = document.getElementById('collectorText');
+      const gutterTrack = document.getElementById('collectorLineNumbersTrack');
+      const hoverHighlight = document.getElementById('collectorHoverHighlight');
+      if (!collector || !gutterTrack || !hoverHighlight) return;
+
+      attachGutterHover(gutterTrack, collector, hoverHighlight);
+
+      const syncCollectorLineNumbers = () => {
+        renderGutterRows(gutterTrack, getCollectorGutterRows(collector.value));
+        gutterTrack.style.transform = `translateY(-${collector.scrollTop}px)`;
+      };
+
+      collector.addEventListener('input', syncCollectorLineNumbers);
+      collector.addEventListener('scroll', () => {
+        gutterTrack.style.transform = `translateY(-${collector.scrollTop}px)`;
+      });
+      window.updateCollectorLineNumbers = syncCollectorLineNumbers;
+      syncCollectorLineNumbers();
+    }
+
+    function getCollectorBlockEntries(text) {
+      return splitLogBlocks(text).map((block) => ({
+        text: block,
+        span: Math.max(1, block.split('\n').length)
+      }));
+    }
+
+    function getCollectorGutterRows(text) {
+      const rawLines = text.split('\n');
+      const blockEntries = getCollectorBlockEntries(text);
+      const duplicateColors = getCollectorDuplicateColors(blockEntries);
+
+      if (!text.trim()) return [{ text: '1' }];
+
+      const rows = [];
+      let currentBlockIndex = 0;
+      let blockHasStarted = false;
+
+      rawLines.forEach((line) => {
+        if (line.trim() === '') {
+          rows.push({ text: '' });
+          blockHasStarted = false;
+          return;
+        }
+
+        if (!blockHasStarted) {
+          const blockEntry = blockEntries[currentBlockIndex];
+          rows.push({
+            text: String(currentBlockIndex + 1),
+            className: blockEntry ? duplicateColors.get(blockEntry.text) || '' : '',
+            span: blockEntry ? blockEntry.span : 1,
+            highlightable: true
+          });
+          currentBlockIndex += 1;
+          blockHasStarted = true;
+        } else {
+          rows.push({ text: '' });
+        }
+      });
+
+      return rows.length ? rows : [{ text: '1' }];
+    }
+
+    function getCollectorDuplicateColors(entries) {
+      const counts = new Map();
+      entries.forEach((entry) => {
+        counts.set(entry.text, (counts.get(entry.text) || 0) + 1);
+      });
+
+      const duplicateColors = new Map();
+      let duplicateIndex = 0;
+      counts.forEach((count, text) => {
+        if (count > 1) {
+          duplicateColors.set(text, duplicateLineColors[duplicateIndex % duplicateLineColors.length]);
+          duplicateIndex += 1;
+        }
+      });
+      return duplicateColors;
+    }
+
+    function renderGutterRows(track, rows) {
+      track.replaceChildren();
+      rows.forEach((row, index) => {
+        const rowEl = document.createElement('div');
+        rowEl.className = `line-gutter-row${row.className ? ` ${row.className}` : ''}`;
+        rowEl.textContent = row.text || ' ';
+        rowEl.dataset.rowIndex = String(index);
+        rowEl.dataset.highlightable = row.highlightable ? 'true' : 'false';
+        if (row.highlightable) {
+          rowEl.dataset.span = String(row.span || 1);
+        }
+        track.appendChild(rowEl);
+      });
+    }
+
+    function attachGutterHover(track, textarea, highlightEl) {
+      const updateHighlight = (rowEl) => {
+        if (!rowEl || rowEl.dataset.highlightable !== 'true') {
+          highlightEl.classList.remove('show');
+          return;
+        }
+        const span = Math.max(1, Number(rowEl.dataset.span || '1'));
+        const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight) || (currentTextareaFont * 1.5);
+        const top = rowEl.offsetTop - textarea.scrollTop;
+        highlightEl.style.top = `${top}px`;
+        highlightEl.style.height = `${lineHeight * span}px`;
+        highlightEl.classList.add('show');
+      };
+
+      track.addEventListener('mouseover', (event) => {
+        const rowEl = event.target.closest('.line-gutter-row');
+        updateHighlight(rowEl);
+      });
+
+      track.addEventListener('mousemove', (event) => {
+        const rowEl = event.target.closest('.line-gutter-row');
+        updateHighlight(rowEl);
+      });
+
+      track.addEventListener('mouseleave', () => {
+        highlightEl.classList.remove('show');
+      });
+
+      textarea.addEventListener('scroll', () => {
+        const activeRow = track.querySelector('.line-gutter-row:hover');
+        if (activeRow) updateHighlight(activeRow);
+      });
+    }
+
+    function initializeNotificationClosers() {
+      document.querySelectorAll('.notice-close').forEach((button) => {
+        button.addEventListener('click', () => {
+          const targetId = button.getAttribute('data-close-target');
+          const target = document.getElementById(targetId);
+          if (!target) return;
+          target.classList.remove('show');
+          if (targetId === 'statusMessage') window.clearTimeout(statusTimer);
+          if (targetId === 'duplicateBanner') window.clearTimeout(duplicateBannerTimer);
+        });
+      });
+    }
+
+    function initializePanelResizers() {
+      const handles = document.querySelectorAll('.panel-resizer');
+      handles.forEach((handle) => {
+        handle.addEventListener('mousedown', (event) => {
+          const panelId = handle.getAttribute('data-panel');
+          const panel = document.getElementById(panelId);
+          if (!panel) return;
+          event.preventDefault();
+
+          const onMove = (moveEvent) => {
+            const min = 320;
+            const max = Math.min(window.innerWidth * 0.7, 860);
+            let width;
+            if (panelId === 'historyPanel') {
+              width = window.innerWidth - moveEvent.clientX;
+            } else {
+              width = moveEvent.clientX;
+              if (panelId === 'iocPanel') {
+                window.__iocPanelUserSized = true;
+              }
+            }
+            width = Math.max(min, Math.min(max, width));
+            panel.style.width = `${width}px`;
+          };
+
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          };
+
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      });
+    }
+  </script>
+  <script>
+    (() => {
+      const collectorSearchState = { query: '', count: 0, activeIndex: -1 };
+      const iocState = { sections: [], query: '', viewMode: 'samples', count: 0, activeIndex: -1 };
+      const collectorTransformState = { groupByField: false, originalValue: '', groupedValue: '' };
+      const duplicateFilterState = { active: false, originalValue: '', filteredValue: '' };
+      let progressHideTimer = null;
+
+      const IMPORT_STAGE_TITLE = 'Importing CSV';
+
+      window.addEventListener('DOMContentLoaded', () => {
+        window.__iocPanelUserSized = false;
+        window.__iocPanelHasAutoOpened = false;
+        bindPrimaryButtons();
+        bindEnhancedImportControls();
+        bindEnhancedIOCControls();
+        bindCollectorSearch();
+        bindCollectorActions();
+        bindGlobalCsvDrop();
+        bindProgressControls();
+        refreshCollectorHighlights();
+        syncCollectorHighlightScroll();
+      });
+
+      function bindProgressControls() {
+        const closeBtn = document.getElementById('progressCloseBtn');
+        if (closeBtn) {
+          closeBtn.addEventListener('click', () => hideProgress());
+        }
+      }
+
+      function bindPrimaryButtons() {
+        bindClick('arrangeBtn', () => formatText());
+        bindClick('clearFieldsBtn', () => clearFields());
+        bindClick('addToCollectionBtn', () => addToCollection());
+        bindClick('copyOutputBtn', () => copyOutput('outputText', 'outputText'));
+        bindClick('undoBtn', () => undoLastAddition());
+        bindClick('mergeBtn', () => mergeCollected());
+        bindClick('clearBottomBtn', () => clearBottom());
+        bindClick('copyCollectorBtn', () => copyOutput('collectorText', 'collectorText'));
+        bindClick('copyMergeBtn', () => copyOutput('mergeOutput', 'mergeOutput'));
+        bindClick('closeMergeBtn', () => closeMergeOutput());
+      }
+
+      function bindEnhancedImportControls() {
+        const importBtn = replaceWithClone('importCsvBtn');
+        const importInput = replaceWithClone('csvImportInput');
+        if (!importBtn || !importInput) return;
+
+        importBtn.addEventListener('click', () => importInput.click());
+        importInput.addEventListener('change', async (event) => {
+          const file = event.target.files && event.target.files[0];
+          if (!file) return;
+          try {
+            showProgress(IMPORT_STAGE_TITLE, 8, `Reading ${file.name}…`);
+            await pauseForUi();
+            const csvText = await file.text();
+            await enhancedImportCsvToCollection(csvText, file.name);
+            showProgress(IMPORT_STAGE_TITLE, 100, 'Import complete.');
+            window.setTimeout(hideProgress, 400);
+          } catch {
+            hideProgress();
+            alert('Import: Unable to read CSV file');
+          } finally {
+            event.target.value = '';
+          }
+        });
+      }
+
+      function bindGlobalCsvDrop() {
+        ['dragenter', 'dragover'].forEach((eventName) => {
+          window.addEventListener(eventName, (event) => {
+            const files = event.dataTransfer && event.dataTransfer.files;
+            if (!files || !files.length) return;
+            event.preventDefault();
+          });
+        });
+
+        window.addEventListener('drop', async (event) => {
+          const files = event.dataTransfer && event.dataTransfer.files;
+          if (!files || !files.length) return;
+          event.preventDefault();
+          const file = [...files].find((entry) => /\.csv$/i.test(entry.name) || /csv/i.test(entry.type || ''));
+          if (!file) {
+            showStatus('Drop a CSV file to import.', 'red');
+            return;
+          }
+          try {
+            showProgress(IMPORT_STAGE_TITLE, 8, `Reading ${file.name}…`);
+            await pauseForUi();
+            const csvText = await file.text();
+            await enhancedImportCsvToCollection(csvText, file.name);
+            showProgress(IMPORT_STAGE_TITLE, 100, 'Import complete.');
+            window.setTimeout(hideProgress, 400);
+          } catch {
+            hideProgress();
+            alert('Import: Unable to read CSV file');
+          }
+        });
+      }
+
+      function setIocPanelOpenState(isOpen) {
+        const iocPanel = document.getElementById('iocPanel');
+        if (!iocPanel) return;
+        iocPanel.classList.toggle('open', isOpen);
+        iocPanel.setAttribute('aria-hidden', String(!isOpen));
+        iocPanel.style.left = isOpen ? '0px' : 'calc(-1 * var(--ioc-panel-width) - 20px)';
+      }
+
+      function openIocPanel() {
+        setIocPanelOpenState(true);
+      }
+
+      function closeIocPanel() {
+        setIocPanelOpenState(false);
+      }
+
+      function toggleIocPanel() {
+        const iocPanel = document.getElementById('iocPanel');
+        if (!iocPanel) return;
+        setIocPanelOpenState(!iocPanel.classList.contains('open'));
+      }
+
+      function bindEnhancedIOCControls() {
+        const iocToggle = replaceWithClone('iocToggle');
+        const closeBtn = replaceWithClone('closeIocBtn');
+        const extractBtn = replaceWithClone('extractIocsBtn');
+        const toggleBtn = replaceWithClone('iocViewToggle');
+        if (iocToggle) {
+          iocToggle.addEventListener('click', toggleIocPanel);
+        }
+        if (closeBtn) {
+          closeBtn.addEventListener('click', closeIocPanel);
+        }
+        if (extractBtn) {
+          extractBtn.addEventListener('click', async () => {
+            await enhancedExtractIOCs();
+          });
+        }
+        if (toggleBtn) {
+          toggleBtn.addEventListener('click', () => {
+            iocState.viewMode = iocState.viewMode === 'list' ? 'samples' : 'list';
+            toggleBtn.textContent = iocState.viewMode === 'list' ? 'List View' : 'Samples View';
+            renderEnhancedIOCPanel();
+          });
+        }
+        const panel = document.getElementById('iocOutputPanel');
+        const searchInput = document.getElementById('iocSearchInput');
+        const copyPublicBtn = document.getElementById('copyPublicIpsBtn');
+        const copyDomainsBtn = document.getElementById('copyDomainsBtn');
+        const copyHashesBtn = document.getElementById('copyHashesBtn');
+        const prevBtn = document.getElementById('iocPrevMatchBtn');
+        const nextBtn = document.getElementById('iocNextMatchBtn');
+
+        panel.addEventListener('click', (event) => {
+          const button = event.target.closest('[data-copy-section]');
+          if (!button) return;
+          const sectionId = button.getAttribute('data-copy-section');
+          const section = iocState.sections.find((entry) => entry.id === sectionId);
+          if (!section) return;
+          const sectionEl = button.closest('.ioc-section');
+          copyPlainText(formatIocItemsForCopy(section.items), sectionEl || panel, `Copied ${section.title.toLowerCase()}.`);
+        });
+
+        searchInput.addEventListener('input', (event) => {
+          iocState.query = event.target.value;
+          iocState.activeIndex = -1;
+          renderEnhancedIOCPanel();
+        });
+        prevBtn.addEventListener('click', () => stepIocMatch(-1));
+        nextBtn.addEventListener('click', () => stepIocMatch(1));
+        copyPublicBtn.addEventListener('click', () => copyQuickIOCGroup('public'));
+        copyDomainsBtn.addEventListener('click', () => copyQuickIOCGroup('domains'));
+        copyHashesBtn.addEventListener('click', () => copyQuickIOCGroup('hashes'));
+      }
+
+      function bindCollectorSearch() {
+        const collector = document.getElementById('collectorText');
+        const searchInput = document.getElementById('collectorSearchInput');
+        collector.addEventListener('input', () => {
+          refreshCollectorHighlights();
+          updateCollectorMeta();
+        });
+        collector.addEventListener('scroll', syncCollectorHighlightScroll);
+        searchInput.addEventListener('input', (event) => {
+          collectorSearchState.query = event.target.value;
+          collectorSearchState.activeIndex = -1;
+          refreshCollectorHighlights();
+        });
+        document.getElementById('collectorPrevMatchBtn').addEventListener('click', () => stepCollectorMatch(-1));
+        document.getElementById('collectorNextMatchBtn').addEventListener('click', () => stepCollectorMatch(1));
+      }
+
+      function bindCollectorActions() {
+        bindClick('showOnlyDuplicatesBtn', () => showCollectorDuplicatesOnly());
+        bindClick('groupByFieldBtn', () => groupCollectorFields());
+      }
+
+      function bindClick(id, handler) {
+        const element = document.getElementById(id);
+        if (!element) return;
+        element.addEventListener('click', handler);
+      }
+
+      function replaceWithClone(id) {
+        const element = document.getElementById(id);
+        if (!element || !element.parentNode) return null;
+        const clone = element.cloneNode(true);
+        element.parentNode.replaceChild(clone, element);
+        return clone;
+      }
+
+      function pushCollectorState() {
+        collectorStateStack.push(document.getElementById('collectorText').value);
+      }
+
+      function updateCollectorMeta() {
+        updateLogCount();
+        if (window.updateCollectorLineNumbers) window.updateCollectorLineNumbers();
+        refreshDuplicateState();
+        syncCollectorTransformState();
+        syncDuplicateFilterState();
+      }
+
+      function syncCollectorTransformState() {
+        const currentValue = document.getElementById('collectorText').value;
+        const groupBtn = document.getElementById('groupByFieldBtn');
+        if (collectorTransformState.groupByField && currentValue !== collectorTransformState.originalValue) {
+          if (currentValue !== collectorTransformState.groupedValue) {
+            collectorTransformState.groupByField = false;
+            collectorTransformState.originalValue = '';
+            collectorTransformState.groupedValue = '';
+          }
+        }
+        if (groupBtn) {
+          groupBtn.textContent = collectorTransformState.groupByField ? 'Ungroup Fields' : 'Group by Field';
+          groupBtn.classList.toggle('action-green', collectorTransformState.groupByField);
+        }
+      }
+
+      function isGroupedDuplicateView(currentValue) {
+        return duplicateFilterState.active
+          && collectorTransformState.groupByField
+          && currentValue === collectorTransformState.groupedValue
+          && collectorTransformState.originalValue === duplicateFilterState.filteredValue;
+      }
+
+      function syncDuplicateFilterState() {
+        const currentValue = document.getElementById('collectorText').value;
+        const duplicateBtn = document.getElementById('showOnlyDuplicatesBtn');
+        if (duplicateFilterState.active && currentValue !== duplicateFilterState.originalValue) {
+          if (currentValue !== duplicateFilterState.filteredValue && !isGroupedDuplicateView(currentValue)) {
+            duplicateFilterState.active = false;
+            duplicateFilterState.originalValue = '';
+            duplicateFilterState.filteredValue = '';
+          }
+        }
+        if (duplicateBtn) {
+          duplicateBtn.textContent = duplicateFilterState.active ? 'Show All Logs' : 'Show Duplicates';
+          duplicateBtn.classList.toggle('action-green', duplicateFilterState.active);
+        }
+      }
+
+      function refreshCollectorHighlights() {
+        const collector = document.getElementById('collectorText');
+        const content = document.getElementById('collectorHighlightContent');
+        const countEl = document.getElementById('collectorSearchCount');
+        const navEl = document.getElementById('collectorSearchNav');
+        if (!collector || !content || !countEl) return;
+        const { html, count } = buildHighlightMarkup(collector.value, collectorSearchState.query);
+        content.innerHTML = html || '&nbsp;';
+        collectorSearchState.count = count;
+        collectorSearchState.activeIndex = count ? normalizeActiveIndex(collectorSearchState.activeIndex, count) : -1;
+        countEl.textContent = `${count} match${count === 1 ? '' : 'es'}`;
+        navEl.classList.toggle('show', count > 0);
+        applyActiveMatch(content, collectorSearchState.activeIndex);
+        syncCollectorHighlightScroll();
+        if (count > 0 && collectorSearchState.activeIndex >= 0) {
+          centerCollectorActiveMatch();
+        }
+      }
+
+      function syncCollectorHighlightScroll() {
+        const collector = document.getElementById('collectorText');
+        const content = document.getElementById('collectorHighlightContent');
+        if (!collector || !content) return;
+        content.style.transform = `translate(${-collector.scrollLeft}px, ${-collector.scrollTop}px)`;
+      }
+
+      function showCollectorDuplicatesOnly() {
+        const collector = document.getElementById('collectorText');
+        if (duplicateFilterState.active) {
+          collector.value = duplicateFilterState.originalValue;
+          duplicateFilterState.active = false;
+          duplicateFilterState.originalValue = '';
+          duplicateFilterState.filteredValue = '';
+          updateCollectorMeta();
+          refreshCollectorHighlights();
+          flashBox(document.getElementById('collectorEditor'), 'blue');
+          showStatus('Restored all logs.', 'blue');
+          return;
+        }
+        const blocks = splitLogBlocks(collector.value);
+        const counts = new Map();
+        blocks.forEach((block) => counts.set(block, (counts.get(block) || 0) + 1));
+        const duplicateBlocks = blocks.filter((block) => counts.get(block) > 1);
+        if (!duplicateBlocks.length) {
+          showStatus('No duplicate logs found.', 'blue');
+          return;
+        }
+        pushCollectorState();
+        duplicateFilterState.originalValue = collector.value;
+        duplicateFilterState.filteredValue = `${duplicateBlocks.join('\n\n')}\n`;
+        duplicateFilterState.active = true;
+        collector.value = duplicateFilterState.filteredValue;
+        updateCollectorMeta();
+        refreshCollectorHighlights();
+        flashBox(document.getElementById('collectorEditor'), 'yellow');
+        showStatus(`Showing ${duplicateBlocks.length} duplicate log${duplicateBlocks.length === 1 ? '' : 's'}. Click again to restore all logs.`, 'blue');
+      }
+
+      function groupCollectorFields() {
+        const collector = document.getElementById('collectorText');
+        if (collectorTransformState.groupByField) {
+          collector.value = collectorTransformState.originalValue;
+          collectorTransformState.groupByField = false;
+          collectorTransformState.originalValue = '';
+          collectorTransformState.groupedValue = '';
+          updateCollectorMeta();
+          refreshCollectorHighlights();
+          flashBox(document.getElementById('collectorEditor'), 'blue');
+          showStatus('Restored original field ordering.', 'blue');
+          return;
+        }
+        const blocks = splitLogBlocks(collector.value);
+        if (!blocks.length) {
+          showStatus('Nothing to group.', 'red');
+          return;
+        }
+        const groups = new Map();
+        blocks.forEach((block) => {
+          block.split('\n').forEach((line) => {
+            const separatorIndex = line.indexOf(':');
+            if (separatorIndex < 0) return;
+            const key = line.slice(0, separatorIndex).trim();
+            const value = line.slice(separatorIndex + 1).trim();
+            if (!key || !value) return;
+            if (!groups.has(key)) groups.set(key, new Set());
+            groups.get(key).add(value);
+          });
+        });
+        if (!groups.size) {
+          showStatus('No field/value pairs found to group.', 'red');
+          return;
+        }
+        const groupedBlocks = [...groups.entries()].map(([key, values]) => {
+          return `${key}:\n${[...values].sort().map((value) => `  ${value}`).join('\n')}`;
+        });
+        pushCollectorState();
+        collectorTransformState.originalValue = collector.value;
+        collectorTransformState.groupByField = true;
+        collectorTransformState.groupedValue = `${groupedBlocks.join('\n\n')}\n`;
+        collector.value = collectorTransformState.groupedValue;
+        updateCollectorMeta();
+        refreshCollectorHighlights();
+        flashBox(document.getElementById('collectorEditor'), 'green');
+        showStatus(`Grouped ${groups.size} field${groups.size === 1 ? '' : 's'} in the collection. Click again to restore.`, 'blue');
+      }
+
+      async function enhancedImportCsvToCollection(csvText, fileName = 'CSV') {
+        showProgress(IMPORT_STAGE_TITLE, 22, 'Parsing CSV rows…');
+        const parsedRows = await parseCsvAsync(csvText, (progress) => {
+          showProgress(IMPORT_STAGE_TITLE, 22 + Math.round(progress * 28), `Parsing CSV rows… ${Math.round(progress * 100)}%`);
+        });
+        if (!parsedRows.length) {
+          hideProgress();
+          alert('Import: CSV file is empty');
+          return;
+        }
+
+        const headers = parsedRows[0].map((header, index) => {
+          const cleanHeader = sanitizeLogInput(String(header || '')).trim();
+          return cleanHeader || `Column ${index + 1}`;
+        });
+
+        showProgress(IMPORT_STAGE_TITLE, 56, 'Building log blocks…');
+        const importedBlocks = [];
+        for (let index = 1; index < parsedRows.length; index += 1) {
+          const row = parsedRows[index].map((cell) => sanitizeLogInput(String(cell || '')).trim());
+          if (row.some((cell) => cell !== '')) {
+            const block = headers
+              .map((header, headerIndex) => `${header}: ${row[headerIndex] || ''}`.trim())
+              .filter((line) => !line.endsWith(':'))
+              .join('\n');
+            if (block) importedBlocks.push(block);
+          }
+          if (index % 250 === 0) {
+            const progress = index / Math.max(1, parsedRows.length - 1);
+            showProgress(IMPORT_STAGE_TITLE, 56 + Math.round(progress * 34), `Building log blocks… ${Math.round(progress * 100)}%`);
+            await pauseForUi();
+          }
+        }
+
+        if (!importedBlocks.length) {
+          hideProgress();
+          alert('Import: No valid log entries found in CSV');
+          return;
+        }
+
+        showProgress(IMPORT_STAGE_TITLE, 94, `Adding ${importedBlocks.length} imported logs…`);
+        const collector = document.getElementById('collectorText');
+        const previousCollectorValue = collector.value;
+        collector.value = '';
+        updateCollectorMeta();
+        refreshCollectorHighlights();
+        hideDuplicateBanner();
+
+        const imported = appendBlocksToCollection(importedBlocks, {
+          flashColor: 'green',
+          successMessage: `Imported ${importedBlocks.length} CSV log${importedBlocks.length === 1 ? '' : 's'} from ${fileName}.`,
+          duplicateMessage: `Imported ${importedBlocks.length} CSV log${importedBlocks.length === 1 ? '' : 's'} with duplicates from ${fileName}.`,
+          skipStatePush: true
+        });
+
+        if (imported && previousCollectorValue) {
+          collectorStateStack.push(previousCollectorValue);
+        }
+        if (imported) {
+          appendEventLogsToHistory(importedBlocks);
+        }
+        refreshCollectorHighlights();
+      }
+
+      async function enhancedExtractIOCs() {
+        const text = document.getElementById('collectorText').value;
+        if (!text.trim()) {
+          showStatus('Nothing to extract. Add logs first.', 'red');
+          return;
+        }
+
+        const stripPunct = (s) => s.replace(/[),.;:"'\]\}>]+$/g, '').replace(/^[\(\[\{<]+/g, '');
+        const unwrapSquareBrackets = (s) => s.replace(/^\[+/, '').replace(/\]+$/, '');
+        const normalizeUrlLikeIOC = (s) => unwrapSquareBrackets(stripPunct(s)).replace(/\[\.\]|\(\.\)|\{.\}/g, '.');
+        const normalizedUrlText = text.replace(/\[\.\]|\(\.\)|\{.\}/g, '.');
+
+        const ipv4Re = /\b(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})\b/g;
+        const urlRe = /\bhttps?:\/\/[^\s"'<>()]+/gi;
+        const domainRe = /\b(?!@)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|edu|gov|mil|io|co|info|biz|app|dev|ai|me|us|uk|ca|au|de|fr|nl|jp|in|ch|it|es|se|no|fi|tv|ly|cc)(?:\/[^\s"'<>()]*)?\b/gi;
+        const windowsPathRe = /\b[a-zA-Z]:\\(?:[^\\/:*?"<>|\r\n]+\\)*[^\\/:*?"<>|\r\n]+\.[a-zA-Z0-9]{1,12}\b/g;
+        const unixPathRe = /(?:\/[^/\n]+)+\/[^/\n]+\.[a-zA-Z0-9]{1,12}\b/g;
+        const scriptNameRe = /\b[\w()\-]+\.(?:ps|ps1|psm1|psd1|bat|cmd|js|vbs|hta|jar|py|pyw|sh|bash|zsh|ksh|csh|tcsh|pl|rb|php|wsf|wsh)\b/gi;
+        const md5Re = /\b[a-fA-F0-9]{32}\b/g;
+        const sha1Re = /\b[a-fA-F0-9]{40}\b/g;
+        const sha256Re = /\b[a-fA-F0-9]{64}\b/g;
+        const sha512Re = /\b[a-fA-F0-9]{128}\b/g;
+
+        const grab = (sourceText, re) => Array.from(sourceText.matchAll(re), (match) => stripPunct(match[0]));
+
+        const ipv4 = new Set(grab(text, ipv4Re));
+        const ipv6 = new Set(extractValidIPv6(text).map(stripPunct));
+
+        const urls1 = new Set(grab(normalizedUrlText, urlRe).map(normalizeUrlLikeIOC));
+        const urls2 = new Set(grab(normalizedUrlText, domainRe).map(normalizeUrlLikeIOC));
+        const urls = new Set(
+          [...urls1, ...[...urls2].filter((url) => ![...urls1].some((fullUrl) => fullUrl.includes(url)) && !isLikelyFileName(url) && !isScriptName(url) && !looksLikeFilePath(url))]
+        );
+
+        const filePaths = [...new Set([...grab(text, windowsPathRe), ...grab(text, unixPathRe)].map(unwrapSquareBrackets))];
+        const scriptPaths = filePaths.filter((path) => isScriptName(getFileNameFromPath(path)));
+        const scriptPathEntries = scriptPaths.map((path) => `${getFileNameFromPath(path)} --- ${path}`);
+        const bareScriptNames = [...new Set(grab(text, scriptNameRe))].filter((name) => !filePaths.some((path) => path.endsWith(name)));
+        const scripts = [...new Set([...scriptPathEntries, ...bareScriptNames])].sort();
+
+        const md5 = new Set(grab(text, md5Re));
+        const sha1 = new Set(grab(text, sha1Re));
+        const sha256 = new Set(grab(text, sha256Re));
+        const sha512 = new Set(grab(text, sha512Re));
+
+        const classifiedIPv4 = classifyIPv4Addresses([...ipv4]);
+        const privateLocalIPv4 = [
+          ...classifiedIPv4.private,
+          ...classifiedIPv4.loopback,
+          ...classifiedIPv4.apipa,
+          ...classifiedIPv4.carrierNat,
+          ...classifiedIPv4.reserved
+        ].sort();
+
+        iocState.sections = [
+          { id: 'private', title: 'Observed Private/Local IP Addresses', items: privateLocalIPv4, quickGroup: null },
+          { id: 'public', title: 'Observed IPv4 Addresses', items: classifiedIPv4.public, quickGroup: 'public' },
+          { id: 'ipv6', title: 'Observed IPv6 Addresses', items: [...ipv6].sort(), quickGroup: null },
+          { id: 'domains', title: 'Observed URLs/Domains', items: [...urls].sort(), quickGroup: 'domains' },
+          { id: 'scripts', title: 'Observed Scripts', items: scripts, quickGroup: null },
+          { id: 'md5', title: 'Observed MD5 File Hashes', items: [...md5].sort(), quickGroup: 'hashes' },
+          { id: 'sha1', title: 'Observed SHA-1 File Hashes', items: [...sha1].sort(), quickGroup: 'hashes' },
+          { id: 'sha256', title: 'Observed SHA-256 File Hashes', items: [...sha256].sort(), quickGroup: 'hashes' },
+          { id: 'sha512', title: 'Observed SHA-512 File Hashes', items: [...sha512].sort(), quickGroup: 'hashes' }
+        ].filter((section) => section.items.length);
+
+        latestIOCSections = iocState.sections.map(({ title, items }) => ({ title, items }));
+        renderEnhancedIOCPanel();
+        updateIOCPanelWidth();
+        flashBox(document.getElementById('iocOutputPanel'), 'yellow');
+
+        if (!document.getElementById('iocPanel').classList.contains('open')) {
+          openIocPanel();
+          window.__iocPanelHasAutoOpened = true;
+          updateIOCPanelWidth();
+        }
+
+        showStatus(iocState.sections.length ? 'IOCs extracted.' : 'No IOCs detected.', iocState.sections.length ? 'blue' : 'red');
+      }
+
+      function getFilteredIOCSections() {
+        const query = iocState.query.trim().toLowerCase();
+        if (!query) return iocState.sections;
+        return iocState.sections
+          .map((section) => {
+            const items = section.items.filter((item) => item.toLowerCase().includes(query));
+            return { ...section, items };
+          })
+          .filter((section) => section.items.length);
+      }
+
+      function renderEnhancedIOCPanel() {
+        const panel = document.getElementById('iocOutputPanel');
+        const countEl = document.getElementById('iocSearchCount');
+        const navEl = document.getElementById('iocSearchNav');
+        const copyPublicBtn = document.getElementById('copyPublicIpsBtn');
+        const copyDomainsBtn = document.getElementById('copyDomainsBtn');
+        const copyHashesBtn = document.getElementById('copyHashesBtn');
+        if (!panel || !countEl) return;
+
+        const sections = getFilteredIOCSections();
+        const matchCount = countFilteredIocMatches(sections);
+        iocState.count = matchCount;
+        iocState.activeIndex = matchCount ? normalizeActiveIndex(iocState.activeIndex, matchCount) : -1;
+        countEl.textContent = `${matchCount} match${matchCount === 1 ? '' : 'es'}`;
+        navEl.classList.toggle('show', matchCount > 0);
+        copyPublicBtn.style.display = iocState.sections.some((section) => section.quickGroup === 'public' && section.items.length) ? '' : 'none';
+        copyDomainsBtn.style.display = iocState.sections.some((section) => section.quickGroup === 'domains' && section.items.length) ? '' : 'none';
+        copyHashesBtn.style.display = iocState.sections.some((section) => section.quickGroup === 'hashes' && section.items.length) ? '' : 'none';
+
+        if (!sections.length) {
+          panel.innerHTML = '<div class="ioc-empty">No IOC results match the current search.</div>';
+          if (!window.__iocPanelHasAutoOpened && !document.getElementById('iocPanel').classList.contains('open')) {
+            updateIOCPanelWidth();
+          }
+          return;
+        }
+
+        const markup = sections.map((section) => {
+          const itemsMarkup = iocState.viewMode === 'samples'
+            ? `<div class="ioc-item">${highlightText(section.items.map((item) => `- ${item}`).join('\n'), iocState.query)}</div>`
+            : `<div class="ioc-item">${highlightText(section.items.join(', '), iocState.query)}</div>`;
+          const titleWithCount = `${section.title} (${section.items.length})`;
+          return `
+            <section class="ioc-section" data-ioc-section="${escapeHtml(section.id)}">
+              <div class="ioc-section-header">
+                <div class="ioc-section-title">
+                  <div class="ioc-title-text">${escapeHtml(titleWithCount)}</div>
+                </div>
+                <button class="glass pill copy" type="button" data-copy-section="${escapeHtml(section.id)}">Copy</button>
+              </div>
+              <div class="ioc-items">
+                ${itemsMarkup}
+              </div>
+            </section>
+          `;
+        }).join('');
+
+        panel.innerHTML = `<div class="ioc-sections">${markup}</div>`;
+        applyActiveMatch(panel, iocState.activeIndex);
+        if (matchCount > 0 && iocState.activeIndex >= 0) {
+          centerIocActiveMatch();
+        }
+        if (!window.__iocPanelHasAutoOpened && !document.getElementById('iocPanel').classList.contains('open')) {
+          updateIOCPanelWidth();
+        }
+      }
+
+      function getRenderedIocSectionElements(sectionIds) {
+        const targetIds = new Set(sectionIds);
+        return [...document.querySelectorAll('#iocOutputPanel .ioc-section')]
+          .filter((sectionEl) => targetIds.has(sectionEl.getAttribute('data-ioc-section')));
+      }
+
+      function copyQuickIOCGroup(group) {
+        const matchingSections = iocState.sections.filter((section) => section.quickGroup === group);
+        const items = matchingSections.flatMap((section) => section.items);
+        if (!items.length) {
+          showStatus('No IOC values available for that copy action.', 'red');
+          return;
+        }
+        copyPlainText(
+          formatIocItemsForCopy(items),
+          getRenderedIocSectionElements(matchingSections.map((section) => section.id)),
+          'Copied IOC subset to clipboard.'
+        );
+      }
+
+      function formatIocItemsForCopy(items) {
+        return iocState.viewMode === 'samples'
+          ? items.map((item) => `- ${item}`).join('\n')
+          : items.join(', ');
+      }
+
+      async function parseCsvAsync(csvText, onProgress = () => {}) {
+        const rows = [];
+        let row = [];
+        let cell = '';
+        let inQuotes = false;
+        const chunkSize = 4000;
+
+        for (let index = 0; index < csvText.length; index += 1) {
+          const char = csvText[index];
+          const nextChar = csvText[index + 1];
+          if (char === '"') {
+            if (inQuotes && nextChar === '"') {
+              cell += '"';
+              index += 1;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (char === ',' && !inQuotes) {
+            row.push(cell);
+            cell = '';
+          } else if ((char === '\n' || char === '\r') && !inQuotes) {
+            if (char === '\r' && nextChar === '\n') index += 1;
+            row.push(cell);
+            rows.push(row);
+            row = [];
+            cell = '';
+          } else {
+            cell += char;
+          }
+
+          if (index % chunkSize === 0) {
+            onProgress(index / Math.max(1, csvText.length));
+            await pauseForUi();
+          }
+        }
+
+        if (cell.length || row.length) {
+          row.push(cell);
+          rows.push(row);
+        }
+
+        onProgress(1);
+        return rows
+          .map((parsedRow) => parsedRow.map((cellValue) => cellValue.trim()))
+          .filter((parsedRow) => parsedRow.some((cellValue) => cellValue !== ''));
+      }
+
+      function buildHighlightMarkup(text, query) {
+        const source = String(text || '');
+        const term = String(query || '').trim();
+        if (!term) {
+          return { html: escapeHtml(source).replace(/\n/g, '<br>'), count: 0 };
+        }
+        const pattern = new RegExp(escapeRegExp(term), 'gi');
+        let lastIndex = 0;
+        let count = 0;
+        let html = '';
+        let match;
+        while ((match = pattern.exec(source)) !== null) {
+          html += escapeHtml(source.slice(lastIndex, match.index));
+          html += `<mark>${escapeHtml(match[0])}</mark>`;
+          lastIndex = match.index + match[0].length;
+          count += 1;
+        }
+        html += escapeHtml(source.slice(lastIndex));
+        return { html: html.replace(/\n/g, '<br>'), count };
+      }
+
+      function normalizeActiveIndex(current, count) {
+        if (count <= 0) return -1;
+        if (current < 0) return 0;
+        return Math.min(current, count - 1);
+      }
+
+      function applyActiveMatch(container, activeIndex) {
+        const marks = container.querySelectorAll('mark');
+        marks.forEach((mark, index) => {
+          mark.classList.toggle('active-match', index === activeIndex);
+        });
+      }
+
+      function stepCollectorMatch(direction) {
+        if (!collectorSearchState.count) return;
+        collectorSearchState.activeIndex = (collectorSearchState.activeIndex + direction + collectorSearchState.count) % collectorSearchState.count;
+        const content = document.getElementById('collectorHighlightContent');
+        applyActiveMatch(content, collectorSearchState.activeIndex);
+        centerCollectorActiveMatch();
+      }
+
+      function centerCollectorActiveMatch() {
+        const collector = document.getElementById('collectorText');
+        const content = document.getElementById('collectorHighlightContent');
+        const active = content.querySelector('mark.active-match');
+        if (!collector || !active) return;
+        const targetTop = active.offsetTop - (collector.clientHeight / 2) + (active.offsetHeight / 2);
+        const targetLeft = active.offsetLeft - (collector.clientWidth / 2) + (active.offsetWidth / 2);
+        collector.scrollTop = Math.max(0, targetTop);
+        collector.scrollLeft = Math.max(0, targetLeft);
+        syncCollectorHighlightScroll();
+      }
+
+      function countFilteredIocMatches(sections) {
+        const query = iocState.query.trim();
+        if (!query) return 0;
+        const lowered = query.toLowerCase();
+        return sections.reduce((sum, section) => {
+          const itemHits = section.items.reduce((itemSum, item) => itemSum + countOccurrences(item.toLowerCase(), lowered), 0);
+          return sum + itemHits;
+        }, 0);
+      }
+
+      function countOccurrences(source, term) {
+        if (!term) return 0;
+        let count = 0;
+        let index = 0;
+        while ((index = source.indexOf(term, index)) !== -1) {
+          count += 1;
+          index += term.length;
+        }
+        return count;
+      }
+
+      function stepIocMatch(direction) {
+        if (!iocState.count) return;
+        iocState.activeIndex = (iocState.activeIndex + direction + iocState.count) % iocState.count;
+        const panel = document.getElementById('iocOutputPanel');
+        applyActiveMatch(panel, iocState.activeIndex);
+        centerIocActiveMatch();
+      }
+
+      function centerIocActiveMatch() {
+        const panel = document.getElementById('iocOutputPanel');
+        const active = panel.querySelector('mark.active-match');
+        if (!panel || !active) return;
+        const top = active.offsetTop - (panel.clientHeight / 2) + (active.offsetHeight / 2);
+        panel.scrollTop = Math.max(0, top);
+        active.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+      }
+
+      function highlightText(text, query) {
+        return buildHighlightMarkup(text, query).html;
+      }
+
+      function escapeHtml(text) {
+        return String(text)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function escapeRegExp(text) {
+        return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      }
+
+      function copyPlainText(text, sourceEl = null, successMessage = 'Copied to clipboard.') {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        } else {
+          const temp = document.createElement('textarea');
+          temp.value = text;
+          document.body.appendChild(temp);
+          temp.select();
+          document.execCommand('copy');
+          temp.remove();
+        }
+        const flashTargets = Array.isArray(sourceEl) ? sourceEl : sourceEl ? [sourceEl] : [];
+        flashTargets.forEach((target) => flashBox(target, 'blue'));
+        showStatus(successMessage, 'blue');
+      }
+
+      function showProgress(title, percent, message) {
+        const pill = document.getElementById('progressPill');
+        if (!pill) return;
+        window.clearTimeout(progressHideTimer);
+        document.getElementById('progressTitle').textContent = title;
+        document.getElementById('progressPercent').textContent = `${Math.max(0, Math.min(100, percent))}%`;
+        document.getElementById('progressFill').style.width = `${Math.max(0, Math.min(100, percent))}%`;
+        document.getElementById('progressMessage').textContent = message;
+        pill.classList.add('show');
+        pill.setAttribute('aria-hidden', 'false');
+        if (percent >= 100) {
+          progressHideTimer = window.setTimeout(() => hideProgress(), 4000);
+        }
+      }
+
+      function hideProgress() {
+        const pill = document.getElementById('progressPill');
+        if (!pill) return;
+        window.clearTimeout(progressHideTimer);
+        pill.classList.remove('show');
+        pill.setAttribute('aria-hidden', 'true');
+      }
+
+      function pauseForUi() {
+        return new Promise((resolve) => window.setTimeout(resolve, 0));
+      }
+    })();
+  </script>
+</body>
+</html>
